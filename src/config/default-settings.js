@@ -8,7 +8,7 @@ export const DEFAULT_PRESET_NAME = 'Moonlit Echoes - by Rivelle';
 function generateDefaultSettings() {
     const settings = {
         enabled: true,
-        useOriginalAvatarImages: false,
+        useOriginalAvatarImages: true,
         presets: {
             [DEFAULT_PRESET_NAME]: {},
         },

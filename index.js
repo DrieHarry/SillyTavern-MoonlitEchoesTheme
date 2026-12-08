@@ -343,7 +343,30 @@ function installHostThemeSync(context) {
     hostThemeSyncInitialized = true;
 
     const chatChangedEvent = context?.eventTypes?.CHAT_CHANGED ?? 'chat_id_changed';
-    context?.eventSource?.on?.(chatChangedEvent, scheduleHostThemeSync);
+    context?.eventSource?.on?.(chatChangedEvent, () => {
+        scheduleHostThemeSync();
+        avatarInjector.refresh({ force: true });
+    });
+
+    const handleAvatarEdited = () => {
+        avatarInjector.refresh({ force: true, bustCache: true });
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => avatarInjector.refresh({ force: true }));
+        }
+    };
+    const handlePersonaChanged = () => {
+        avatarInjector.refresh({ force: true });
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => avatarInjector.refresh({ force: true }));
+        }
+    };
+
+    const characterEditedEvent = context?.eventTypes?.CHARACTER_EDITED ?? 'character_edited';
+    const personaUpdatedEvent = context?.eventTypes?.PERSONA_UPDATED ?? 'persona_updated';
+    const personaChangedEvent = context?.eventTypes?.PERSONA_CHANGED ?? 'persona_changed';
+    context?.eventSource?.on?.(characterEditedEvent, handleAvatarEdited);
+    context?.eventSource?.on?.(personaUpdatedEvent, handleAvatarEdited);
+    context?.eventSource?.on?.(personaChangedEvent, handlePersonaChanged);
 
     window.addEventListener('tauritavern:dynamic_theme_changed', scheduleHostThemeSync);
 
@@ -660,7 +683,7 @@ function renderExtensionSettings() {
     const originalAvatarCheckbox = document.createElement('input');
     originalAvatarCheckbox.id = `${settingsKey}-use-original-avatars`;
     originalAvatarCheckbox.type = 'checkbox';
-    originalAvatarCheckbox.checked = settings.useOriginalAvatarImages === true;
+    originalAvatarCheckbox.checked = settings.useOriginalAvatarImages !== false;
 
     originalAvatarCheckbox.addEventListener('change', () => {
         settings.useOriginalAvatarImages = originalAvatarCheckbox.checked;

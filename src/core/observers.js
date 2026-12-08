@@ -131,6 +131,14 @@ function getAvatarSources(rawSrc) {
     };
 }
 
+function appendCacheBuster(url, revision) {
+    if (!url || !revision) {
+        return url;
+    }
+    const separator = url.includes('?') ? '&' : '?';
+    return `${url}${separator}_mlv=${revision}`;
+}
+
 /**
  * Create the avatar injector controller (does not auto-start).
  * Observes `#chat` with `{ childList: true }` ONLY so streaming tokens inside
@@ -143,6 +151,7 @@ export function initAvatarInjector() {
     let chatObserver = null;
     let active = false;
     let cacheGeneration = 0;
+    let avatarRevision = 0;
     const mesStateCache = new WeakMap();
 
     function getAvatarMode() {
@@ -152,7 +161,7 @@ export function initAvatarInjector() {
             return { enabled: false, preferOriginal: false, isRipple: false };
         }
         const isRipple = Boolean(document.body?.classList?.contains('ripplestyle'));
-        const preferOriginal = settings.useOriginalAvatarImages === true || isRipple;
+        const preferOriginal = settings.useOriginalAvatarImages !== false || isRipple;
         return { enabled: true, preferOriginal, isRipple };
     }
 
@@ -175,6 +184,7 @@ export function initAvatarInjector() {
         if (
             cached &&
             cached.generation === cacheGeneration &&
+            cached.revision === avatarRevision &&
             cached.srcCandidate === srcCandidate &&
             cached.preferOriginal === preferOriginal &&
             cached.isRipple === isRipple
@@ -187,8 +197,10 @@ export function initAvatarInjector() {
             return;
         }
 
-        const thumbUrl = sources.thumb || sources.original;
-        const originalUrl = sources.original || thumbUrl;
+        const baseThumbUrl = sources.thumb || sources.original;
+        const baseOriginalUrl = sources.original || baseThumbUrl;
+        const thumbUrl = sources.passthrough ? baseThumbUrl : appendCacheBuster(baseThumbUrl, avatarRevision);
+        const originalUrl = sources.passthrough ? baseOriginalUrl : appendCacheBuster(baseOriginalUrl, avatarRevision);
         // If host already rendered the original image (e.g. TauriTavern avatar_persona_original_images_enabled),
         // keep using originalUrl so CSS backgrounds reuse the cached image without extra /thumbnail fetches.
         const useOriginalForCss = preferOriginal || (!sources.fromThumbnail && !sources.passthrough);
@@ -208,7 +220,7 @@ export function initAvatarInjector() {
             preferOriginal &&
             !sources.passthrough &&
             Boolean(originalUrl) &&
-            currentComparable !== originalComparable;
+            (avatarRevision > 0 || currentComparable !== originalComparable);
 
         if (shouldUpgradeViaSrcset) {
             const formatted = formatSrcsetUrl(originalUrl);
@@ -223,16 +235,24 @@ export function initAvatarInjector() {
 
         mesStateCache.set(mes, {
             generation: cacheGeneration,
+            revision: avatarRevision,
             srcCandidate,
             preferOriginal,
             isRipple,
         });
     }
 
-    function refresh() {
+    function refresh(options = {}) {
         const mode = getAvatarMode();
         if (!mode.enabled) {
             return;
+        }
+
+        if (options?.bustCache) {
+            avatarRevision += 1;
+        }
+        if (options?.force || options?.bustCache) {
+            cacheGeneration += 1;
         }
 
         const chatContainer = document.getElementById('chat');
