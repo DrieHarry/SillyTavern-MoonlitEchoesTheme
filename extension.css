@@ -61,8 +61,8 @@
     padding: 5px 8px;
     opacity: 1 !important;
     background-color: var(--SmartThemeBlurTintColor) !important;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
 
     @media screen and (max-width: 1000px) {
         margin-left: -50px;
@@ -71,11 +71,11 @@
 .ctx-sub-menu {
     opacity: 1 !important;
     background-color: var(--SmartThemeBlurTintColor) !important;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
 }
 .ctx-blocker {
-    li {
+    & li {
         margin-bottom: 0px !important;
         font-size: var(--mainFontSize);
     }
@@ -93,7 +93,7 @@
     color: var(--SmartThemeBodyColor);
 }
 .list-group .list-group-item.ctx-header,
-.ctx-item .qr--button-label{
+.ctx-item .qr--button-label {
     @media screen and (max-width: 1000px) {
         font-size: calc(var(--mainFontSize) * 0.95) !important;
         padding-bottom: 2.5px;
@@ -108,9 +108,8 @@
 /* --- Chat Info 聊天資訊 --- */
 
 :root {
-    --moonlitTauriTopInset: max(var(--tt-inset-top, env(safe-area-inset-top, 0px)), 0px);
-    --moonlitTopInfoBarTop: calc(var(--topBarBlockSize) + var(--moonlitTauriTopInset));
-    --moonlitTopInfoBarPanelHeight: calc(var(--tt-base-viewport-height, var(--doc-height, 100dvh)) - var(--moonlitTopInfoBarTop));
+    --moonlitTopInfoBarTop: var(--topBarBlockSize);
+    --moonlitTopInfoBarPanelHeight: calc(var(--doc-height, 100dvh) - var(--moonlitTopInfoBarTop));
 }
 
 body:has(#extensionTopBar) {
@@ -122,7 +121,6 @@ body:has(#extensionTopBar) {
         #sheld {
             padding-top: calc(var(--topBarBlockSize) - 5px) !important;
         }
-
     }
 }
 body.waifuMode:has(#extensionTopBar) {
@@ -158,9 +156,10 @@ body.waifuMode:has(#extensionTopBar) {
     /* 樣式 */
     background-color: var(--SmartThemeBlurTintColor);
     backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
     border-radius: 10px !important;
     font-size: calc(var(--mainFontSize) * 0.9);
-    transition: all 0.8s ease;
+    transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease;
 
     @media screen and (max-width: 1000px) {
         top: var(--moonlitTopInfoBarTop) !important;
@@ -208,16 +207,16 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
 
     @media screen and (max-width: 1000px) {
         align-items: start;
-        height: 90dvh;
-        max-height: 90dvh;
+        height: calc(var(--doc-height, 100dvh) * 0.9);
+        max-height: calc(var(--doc-height, 100dvh) * 0.9);
         align-content: start;
         max-width: unset;
         overflow-y: auto;
     }
 }
 #shadow_select_chat_popup {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
     background-color: var(--black70a);
 }
 
@@ -238,7 +237,7 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
     left: 50% !important;
     right: auto !important;
     position: relative !important;
-    transition: all 0.8s ease;
+    transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease;
     margin-left: -2.5px;
     margin-top: 5px !important;
     z-index: 350;
@@ -257,7 +256,7 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
 #extensionTopBar,
 #extensionConnectionProfiles {
     opacity: 0.8;
-    transition: all 0.5s ease;
+    transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease;
 
     &:hover {
         opacity: 1;
@@ -275,12 +274,12 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
 
     &:hover {
         background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-        opacity: 9;
+        opacity: 0.9;
     }
 }
 #extensionSideBar #extensionSideBarContainer .sideBarItem .chatStats .counterBlock::after {
     color: var(--SmartThemeBodyColor) !important;
-    font-size: calc(var(--mainFontSize)* 0.85);
+    font-size: calc(var(--mainFontSize) * 0.85);
 }
 #extensionSideBar #extensionSideBarContainer .sideBarItem.selected {
     background-color: transparent !important;
@@ -323,13 +322,13 @@ label[for="xdc-char_color_override"] b {
 .mes_img_controls {
     .right_menu_button {
         color: var(--SmartThemeBodyColor);
-        text-shadow: 0 0 5px var(--SmartThemeBlurTintColor) !important;
+        text-shadow: 0 0 5px var(--SmartThemeBlurTintColor);
         filter: none;
 
         &:hover {
             filter: none;
             color: var(--customThemeColor);
-            text-shadow: 0 0 5px var(--SmartThemeBlurTintColor) !important;
+            text-shadow: 0 0 5px var(--SmartThemeBlurTintColor);
         }
     }
 }
@@ -346,19 +345,19 @@ body.ripplestyle {
 
 table.img_metadata {
     text-align: left;
-    max-height: 30dvh !important;
+    max-height: calc(var(--doc-height, 100dvh) * 0.3) !important;
     border-radius: 10px;
     margin-top: 30px !important;
     padding: 10px 20px;
 }
 
 .img_enlarged_container {
-    pre {
-        max-height: 30dvh;
+    & pre {
+        max-height: calc(var(--doc-height, 100dvh) * 0.3);
 
-        code {
-        text-align: left;
-        border-radius: 10px;
+        & code {
+            text-align: left;
+            border-radius: 10px;
         }
     }
 }
@@ -372,7 +371,6 @@ table.img_metadata {
 
     .mes_text {
         text-align: left !important;
-        padding-right: unset;
         padding: 0 5px !important;
     }
 }
@@ -392,30 +390,32 @@ body.bubblechat .promeChatHistoryList {
 
 #quickPersonaMenu {
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-radius: 10px !important;
 
     .list-group {
         backdrop-filter: none;
+        -webkit-backdrop-filter: none;
         border-radius: 0;
         border: 0;
         box-shadow: none;
-        transition: all 0.5s ease;
+        transition: opacity 0.5s ease, background-color 0.5s ease;
         background-color: unset !important;
         opacity: 1;
     }
 
-    ul {
+    & ul {
         gap: 8px;
     }
-    li {
+    & li {
         opacity: 1;
-        transition: all 0.5s ease;
+        transition: opacity 0.5s ease, color 0.5s ease, background-color 0.5s ease;
     }
 }
 
 .quickPersonaMenuImg {
     opacity: 1;
-    transition: all 0.5s ease;
+    transition: opacity 0.5s ease, box-shadow 0.5s ease, filter 0.5s ease;
 
     &:hover {
         box-shadow: 0 0 5px var(--customThemeColor);
@@ -434,7 +434,7 @@ body.bubblechat .promeChatHistoryList {
     border-radius: 0px !important;
 
     > .stcdx--content.stcdx--entry {
-        section {
+        & section {
             padding: 10px;
         }
     }
@@ -495,12 +495,12 @@ body.tidestyle {
     }
 }
 
-.mfc--ctx-blocker:has(.mfc--tree) {
+.mfc--ctx-blocker {
     > .mfc--tree {
         min-width: calc(var(--sheldWidth) - 15%) !important;
         width: calc(var(--sheldWidth) - 15%) !important;
         max-width: calc(var(--sheldWidth) - 15%) !important;
-        max-height: calc(80vh - 1em - var(--triggerTop));
+        max-height: calc(var(--doc-height, 100dvh) * 0.8 - 1em - var(--triggerTop));
         background-color: var(--SmartThemeBlurTintColor);
         white-space: normal;
         word-wrap: break-word;
@@ -508,12 +508,13 @@ body.tidestyle {
         border-radius: 15px;
         padding: 10px 15px;
         backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-        transition: all 0.5s ease;
+        -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+        transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease;
 
         &.mfc--flipV {
             top: unset;
-            bottom: calc(100vh - var(--triggerTop));
-            max-height: 75dvh !important;
+            bottom: calc(var(--doc-height, 100dvh) - var(--triggerTop));
+            max-height: calc(var(--doc-height, 100dvh) * 0.75) !important;
         }
     }
 
@@ -544,19 +545,6 @@ body.tidestyle {
     }
 }
 
-body.mes:has(.lacommon--quickActions) {
-    margin-left: 20px;
-    align-items: center !important;
-
-    &[data-lacommon--anchor="bottom"] {
-        position: absolute;
-        bottom: 20px !important;
-        left: calc(var(--custom-ChatAvatar, 40px) + 2% + 50px) !important;
-        display: flex;
-        gap: 0.5em;
-        margin: 5px 0;
-    }
-}
 body.echostyle .lacommon--quickActions[data-lacommon--anchor="bottom"],
 body.echostyle .last_mes .lacommon--quickActions[data-lacommon--anchor="bottom"] {
     left: 0 !important;
@@ -599,7 +587,7 @@ body.documentstyle .last_mes .lacommon--quickActions[data-lacommon--anchor="bott
         color: inherit;
         margin-right: 10px;
         opacity: 0.5;
-        transition: all 0.5s ease;
+        transition: opacity 0.5s ease, color 0.5s ease;
 
         &:hover {
             opacity: 1 !important;
@@ -650,8 +638,8 @@ body.documentstyle .last_mes .lacommon--quickActions[data-lacommon--anchor="bott
 
 #notebookPanel {
     top: var(--topBarBlockSize) !important;
-    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
-    height: calc(100dvh - var(--topBarBlockSize)) !important;
+    max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize)) !important;
+    height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize)) !important;
     padding-top: 30px;
     padding-left: 1.2%;
     padding-right: 1.2%;
@@ -679,7 +667,7 @@ body.bubblechat .qvink_memory_display {
     font-size: small;
     letter-spacing: 0.6px;
     opacity: 1 !important;
-    text-shadow: 0 0 5px var(--SmartThemeBlurTintColor) !important;
+    text-shadow: 0 0 5px var(--SmartThemeBlurTintColor);
     width: fit-content;
 }
 
@@ -687,7 +675,7 @@ body.bubblechat .qvink_memory_display {
 
 #xdc-char_color_override,
 #xdc-persona_color_override {
-    label {
+    & label {
         font-weight: 600;
         letter-spacing: 0.8px;
     }
@@ -743,13 +731,13 @@ body.bubblechat .qvink_memory_display {
     #unimportantYes {
         height: calc(var(--mainFontSize) * 1.45);
         width: calc(var(--mainFontSize) * 1.45);
-        transition: all 0.5s ease;
+        transition: opacity 0.5s ease, color 0.5s ease, transform 0.5s ease;
     }
 }
 body.stcs--nonDiscord .stcs--ctxBlocker > .stcs--ctxMenu {
     padding: 5px 8px;
     font-size: calc(var(--mainFontSize));
-    transition: all 0.5s ease !important;
+    transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease;
 }
 .stcs--ctxBlocker > .stcs--ctxMenu > .stcs--ctxItem {
     gap: 10px !important;
@@ -810,8 +798,9 @@ body.stcs--nonDiscord .stcs--ctxBlocker > .stcs--ctxMenu {
     border: 1px solid var(--SmartThemeBorderColor);
     margin-bottom: -10px !important;
     max-width: 80dvw !important;
-    max-height: 70dvh !important;
+    max-height: calc(var(--doc-height, 100dvh) * 0.7) !important;
     backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
 
     @media screen and (max-width: 1000px) {
         top: var(--topBarBlockSize);
@@ -840,7 +829,7 @@ body.stcs--nonDiscord .stcs--ctxBlocker > .stcs--ctxMenu {
 
 /* ChatsPlus 聊天+ */
 
-body:has(#chatsplus-tab-row) {
+#right-nav-panel:has(#chatsplus-tab-row) {
     #CharListButtonAndHotSwaps {
         margin-bottom: 0 !important;
     }
@@ -854,15 +843,15 @@ body:has(#chatsplus-tab-row) {
 .stih--history.stih--active {
     padding: 5px 10px;
     background: var(--SmartThemeBlurTintColor) !important;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
     box-shadow: 0 0 25px color-mix(in srgb, var(--SmartThemeBlurTintColor) 80%, transparent);
 }
 .stih--history .stih--item {
     padding: 5px !important;
     margin-bottom: 2px !important;
     border-radius: 10px !important;
-    transition: all 0.5s ease !important;
+    transition: opacity 0.5s ease, background-color 0.5s ease;
 
     &:hover {
         opacity: 1;
@@ -918,4 +907,64 @@ dialog.popup.wide_dialogue_popup.large_dialogue_popup.popup--animation-fast {
 .popup-button-close.right_menu_button.fa-solid.fa-circle-xmark.interactable.sttt--enabled {
     padding-top: 15px;
     padding-right: 40px;
+}
+
+/* --- Host Preference Modes (no-blur, noShadows, reduced-motion) --- */
+
+body.no-blur .ctx-menu,
+body.no-blur .ctx-sub-menu,
+body.no-blur #extensionTopBar,
+body.no-blur #shadow_select_chat_popup,
+body.no-blur .mfc--ctx-blocker > .mfc--tree,
+body.no-blur .stwii--panel,
+body.no-blur .stih--history.stih--active {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.noShadows .mes_img_controls .right_menu_button,
+body.noShadows .typing_indicator {
+    text-shadow: none !important;
+}
+
+body.reduced-motion .stcs--ctxBlocker > .stcs--ctxMenu > .stcs--ctxItem.stcs--fav > .stcs--ctxName::before {
+    animation: none !important;
+}
+body.reduced-motion #extensionTopBar,
+body.reduced-motion #extensionConnectionProfiles,
+body.reduced-motion #quickPersonaMenu .list-group,
+body.reduced-motion #quickPersonaMenu li,
+body.reduced-motion .quickPersonaMenuImg,
+body.reduced-motion .mfc--ctx-blocker > .mfc--tree,
+body.reduced-motion .mfc--root .mfc--undo,
+body.reduced-motion .mfc--root .mfc--regen,
+body.reduced-motion .mfc--root .mfc--swipes,
+body.reduced-motion .mfc--root .mfc--cont,
+body.reduced-motion .mfc--root .mfc--fav,
+body.reduced-motion #rightNavHolder #unimportantYes,
+body.reduced-motion.stcs--nonDiscord .stcs--ctxBlocker > .stcs--ctxMenu,
+body.reduced-motion .stih--history .stih--item {
+    transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stcs--ctxBlocker > .stcs--ctxMenu > .stcs--ctxItem.stcs--fav > .stcs--ctxName::before {
+        animation: none !important;
+    }
+    #extensionTopBar,
+    #extensionConnectionProfiles,
+    #quickPersonaMenu .list-group,
+    #quickPersonaMenu li,
+    .quickPersonaMenuImg,
+    .mfc--ctx-blocker > .mfc--tree,
+    .mfc--root .mfc--undo,
+    .mfc--root .mfc--regen,
+    .mfc--root .mfc--swipes,
+    .mfc--root .mfc--cont,
+    .mfc--root .mfc--fav,
+    #rightNavHolder #unimportantYes,
+    body.stcs--nonDiscord .stcs--ctxBlocker > .stcs--ctxMenu,
+    .stih--history .stih--item {
+        transition-duration: 0.01ms !important;
+    }
 }

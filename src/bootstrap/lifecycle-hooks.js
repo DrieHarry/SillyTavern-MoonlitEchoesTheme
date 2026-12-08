@@ -42,37 +42,118 @@ export function registerDomReadyHandler(handler) {
 
 /**
  * Register a handler to run once every element listed in `ids` is present in
- * the document. Hosts such as TauriTavern detach closed settings drawers from
- * the document tree, so controls living inside those panels (for example
- * `#chat_display`) may only become reachable after the panel is opened. The
- * handler runs exactly once: on the next tick when all elements are already
- * present, or when a later DOM mutation makes them available.
+ * the document. The returned disposer cancels both the observer and any pending
+ * deferred microtask.
  *
  * @param {string[]} ids - Element ids the handler depends on.
  * @param {Function} handler - Function to invoke once all ids resolve.
  * @returns {Function} Disposer that cancels the pending registration.
  */
 export function whenElementsAvailable(ids, handler) {
-    if (typeof handler !== 'function') {
+    if (typeof handler !== 'function' || !Array.isArray(ids)) {
         return () => {};
     }
+
+    let disposed = false;
+    let invoked = false;
 
     const pendingIds = () => ids.filter((id) => !document.getElementById(id));
 
     const observer = new MutationObserver(() => {
+        if (disposed || invoked) {
+            return;
+        }
         if (pendingIds().length === 0) {
+            invoked = true;
             observer.disconnect();
             invokeGuardedHandler(handler, 'Moonlit Echoes element availability handler failed');
         }
     });
 
     if (pendingIds().length === 0) {
-        defer(() => invokeGuardedHandler(handler, 'Moonlit Echoes element availability handler failed'));
+        defer(() => {
+            if (disposed || invoked) {
+                return;
+            }
+            invoked = true;
+            invokeGuardedHandler(handler, 'Moonlit Echoes element availability handler failed');
+        });
     } else {
         observer.observe(document.documentElement, { childList: true, subtree: true });
     }
 
-    return () => observer.disconnect();
+    return () => {
+        disposed = true;
+        observer.disconnect();
+    };
+}
+
+/**
+ * Observe `#user-settings-block` for mounting/hydration of its controls
+ * (`#themes`, `#chat_display`, `#UI-presets-block`) without attaching a
+ * permanent document-wide `subtree: true` observer.
+ *
+ * TauriTavern's panel runtime parks `#user-settings-block-content` by removing
+ * that direct child from `#user-settings-block` when closed and re-inserting it
+ * on open. Observing only `#user-settings-block` (`childList` and drawer class/style
+ * attributes, without `subtree`) incurs zero cost during chat streaming or scrolling
+ * and cleanly fires whenever the drawer hydrates.
+ *
+ * @param {Function} callback - Function invoked whenever User Settings controls mount.
+ * @returns {Function} Disposer that disconnects the observer and cancels pending microtasks.
+ */
+export function onUserSettingsMounted(callback) {
+    if (typeof callback !== 'function') {
+        return () => {};
+    }
+
+    let disposed = false;
+    const isControlsMounted = () => Boolean(document.getElementById('themes') || document.getElementById('chat_display'));
+
+    const runCallback = () => {
+        if (disposed || !isControlsMounted()) {
+            return;
+        }
+        invokeGuardedHandler(callback, 'Moonlit Echoes user settings mount handler failed');
+    };
+
+    const userSettingsBlock = document.getElementById('user-settings-block');
+    if (!userSettingsBlock) {
+        return whenElementsAvailable(['themes', 'chat_display'], () => {
+            if (!disposed) {
+                callback();
+            }
+        });
+    }
+
+    let wasMounted = isControlsMounted();
+    if (wasMounted) {
+        defer(runCallback);
+    }
+
+    const observer = new MutationObserver(() => {
+        if (disposed) {
+            return;
+        }
+        const currentlyMounted = isControlsMounted();
+        if (currentlyMounted && !wasMounted) {
+            wasMounted = true;
+            runCallback();
+        } else if (!currentlyMounted) {
+            wasMounted = false;
+        }
+    });
+
+    observer.observe(userSettingsBlock, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class', 'style'],
+    });
+
+    return () => {
+        disposed = true;
+        observer.disconnect();
+    };
 }
 
 function runDomReadyHandlers() {

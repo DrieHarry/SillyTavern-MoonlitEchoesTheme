@@ -1,4 +1,10 @@
-import { themeCustomSettings as defaultThemeCustomSettings } from '../config/theme-settings.js';
+import { DEFAULT_PRESET_NAME } from '../config/default-settings.js';
+import {
+    themeCustomSettings as defaultThemeCustomSettings,
+    getThemeCustomSettings as defaultGetThemeCustomSettings,
+} from '../config/theme-settings.js';
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const defaultTranslate = (strings, ...values) => strings.reduce((result, part, index) => {
     const value = index < values.length ? values[index] : '';
@@ -10,35 +16,139 @@ const noop = () => {};
 let managerConfig = {
     settingsKey: '',
     themeVersion: '',
+    defaultPresetName: DEFAULT_PRESET_NAME,
     t: defaultTranslate,
     themeCustomSettings: defaultThemeCustomSettings,
-    applyThemeSetting: noop,
+    getThemeCustomSettings: defaultGetThemeCustomSettings,
     applyAllThemeSettings: noop,
+    applyAllCheckboxStyles: noop,
+    applyRawCustomCss: noop,
     updateSettingsUI: noop,
-    updateColorPickerUI: noop,
-    updateSelectUI: noop,
-    updateThemeSelector: noop,
+    updateThemeSelector: null,
 };
 
 export function configurePresetManager(options = {}) {
     managerConfig = {
         ...managerConfig,
         ...options,
-        t: options.t || defaultTranslate,
+        defaultPresetName: options.defaultPresetName || managerConfig.defaultPresetName || DEFAULT_PRESET_NAME,
+        t: options.t || managerConfig.t || defaultTranslate,
         themeCustomSettings: options.themeCustomSettings || managerConfig.themeCustomSettings,
-        applyThemeSetting: options.applyThemeSetting || managerConfig.applyThemeSetting,
+        getThemeCustomSettings: options.getThemeCustomSettings || managerConfig.getThemeCustomSettings,
         applyAllThemeSettings: options.applyAllThemeSettings || managerConfig.applyAllThemeSettings,
+        applyAllCheckboxStyles: options.applyAllCheckboxStyles || managerConfig.applyAllCheckboxStyles,
+        applyRawCustomCss: options.applyRawCustomCss || managerConfig.applyRawCustomCss,
         updateSettingsUI: options.updateSettingsUI || managerConfig.updateSettingsUI,
-        updateColorPickerUI: options.updateColorPickerUI || managerConfig.updateColorPickerUI,
-        updateSelectUI: options.updateSelectUI || managerConfig.updateSelectUI,
-        updateThemeSelector: options.updateThemeSelector || managerConfig.updateThemeSelector,
+        updateThemeSelector: options.updateThemeSelector !== undefined
+            ? options.updateThemeSelector
+            : managerConfig.updateThemeSelector,
     };
+}
+
+function hasOwn(obj, key) {
+    return Boolean(obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key));
+}
+
+function isForbiddenKey(key) {
+    return typeof key !== 'string' || !key.trim() || FORBIDDEN_KEYS.has(key);
+}
+
+function getDefaultPresetName() {
+    return managerConfig.defaultPresetName || DEFAULT_PRESET_NAME;
+}
+
+function getSettingsDefinitions() {
+    if (typeof managerConfig.getThemeCustomSettings === 'function') {
+        return managerConfig.getThemeCustomSettings();
+    }
+    return managerConfig.themeCustomSettings || defaultThemeCustomSettings;
+}
+
+function getSettingDefault(setting) {
+    return setting.default !== undefined ? setting.default : setting.defaultValue;
+}
+
+function getFallbackPresetName(presets) {
+    const defaultName = getDefaultPresetName();
+    if (hasOwn(presets, defaultName)) {
+        return defaultName;
+    }
+    const presetNames = Object.keys(presets || {});
+    return presetNames[0] || defaultName;
 }
 
 function getContextAndSettings() {
     const context = SillyTavern.getContext();
     const settings = managerConfig.settingsKey ? context.extensionSettings[managerConfig.settingsKey] : undefined;
     return { context, settings };
+}
+
+function buildPopupContent(title, message) {
+    const wrapper = document.createElement('div');
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const paragraph = document.createElement('p');
+    paragraph.textContent = message;
+    wrapper.appendChild(heading);
+    wrapper.appendChild(paragraph);
+    return wrapper;
+}
+
+function notifySuccess(message) {
+    toastr.success(message, '', { escapeHtml: true });
+}
+
+function notifyError(message) {
+    toastr.error(message, '', { escapeHtml: true });
+}
+
+function snapshotCurrentSettings(settings) {
+    const currentSettings = {};
+    getSettingsDefinitions().forEach((setting) => {
+        const varId = setting?.varId;
+        if (!varId || FORBIDDEN_KEYS.has(varId)) return;
+        currentSettings[varId] = settings[varId] !== undefined
+            ? settings[varId]
+            : getSettingDefault(setting);
+    });
+    return currentSettings;
+}
+
+function sanitizeImportedSettings(rawSettings) {
+    const sanitized = {};
+    if (!rawSettings || typeof rawSettings !== 'object' || Array.isArray(rawSettings)) {
+        return sanitized;
+    }
+
+    getSettingsDefinitions().forEach((setting) => {
+        const varId = setting?.varId;
+        if (!varId || FORBIDDEN_KEYS.has(varId)) return;
+        if (hasOwn(rawSettings, varId)) {
+            sanitized[varId] = rawSettings[varId];
+        }
+    });
+
+    return sanitized;
+}
+
+function syncThemeSelectorOption(presetName) {
+    if (typeof managerConfig.updateThemeSelector === 'function') {
+        managerConfig.updateThemeSelector(presetName);
+        return;
+    }
+
+    const themeSelector = document.getElementById('themes');
+    if (!themeSelector) return;
+
+    for (let i = 0; i < themeSelector.options.length; i++) {
+        if (themeSelector.options[i].value === presetName) {
+            if (themeSelector.value !== presetName) {
+                themeSelector.selectedIndex = i;
+                themeSelector.dispatchEvent(new Event('change'));
+            }
+            break;
+        }
+    }
 }
 
 export function createPresetManagerUI(container, settingsOverride) {
@@ -49,6 +159,7 @@ export function createPresetManagerUI(container, settingsOverride) {
     const { settings: contextSettings } = getContextAndSettings();
     const settings = settingsOverride || contextSettings || {};
     const t = managerConfig.t;
+    const defaultName = getDefaultPresetName();
 
     const presetManagerContainer = document.createElement('div');
     presetManagerContainer.id = 'moonlit-preset-manager';
@@ -65,14 +176,14 @@ export function createPresetManagerUI(container, settingsOverride) {
     presetSelector.classList.add('moonlit-preset-selector');
     presetSelector.style.width = '100%';
 
-    const presets = settings.presets || { Default: {} };
-    for (const presetName in presets) {
+    const presets = settings.presets || { [defaultName]: {} };
+    Object.keys(presets).forEach((presetName) => {
         const option = document.createElement('option');
         option.value = presetName;
         option.textContent = presetName;
         option.selected = settings.activePreset === presetName;
         presetSelector.appendChild(option);
-    }
+    });
 
     presetSelector.addEventListener('change', () => {
         loadPreset(presetSelector.value);
@@ -87,6 +198,7 @@ export function createPresetManagerUI(container, settingsOverride) {
     buttonsRow.style.justifyContent = 'flex-start';
 
     const importButton = document.createElement('button');
+    importButton.type = 'button';
     importButton.id = 'moonlit-preset-import';
     importButton.classList.add('menu_button');
     importButton.title = t`Import Preset`;
@@ -95,6 +207,7 @@ export function createPresetManagerUI(container, settingsOverride) {
     buttonsRow.appendChild(importButton);
 
     const exportButton = document.createElement('button');
+    exportButton.type = 'button';
     exportButton.id = 'moonlit-preset-export';
     exportButton.classList.add('menu_button');
     exportButton.title = t`Export Preset`;
@@ -103,6 +216,7 @@ export function createPresetManagerUI(container, settingsOverride) {
     buttonsRow.appendChild(exportButton);
 
     const saveButton = document.createElement('button');
+    saveButton.type = 'button';
     saveButton.id = 'moonlit-preset-save';
     saveButton.classList.add('menu_button');
     saveButton.title = t`Update Current Preset`;
@@ -111,6 +225,7 @@ export function createPresetManagerUI(container, settingsOverride) {
     buttonsRow.appendChild(saveButton);
 
     const newButton = document.createElement('button');
+    newButton.type = 'button';
     newButton.id = 'moonlit-preset-new';
     newButton.classList.add('menu_button');
     newButton.title = t`Save as New Preset`;
@@ -119,6 +234,7 @@ export function createPresetManagerUI(container, settingsOverride) {
     buttonsRow.appendChild(newButton);
 
     const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
     deleteButton.id = 'moonlit-preset-delete';
     deleteButton.classList.add('menu_button');
     deleteButton.title = t`Delete Preset`;
@@ -139,42 +255,67 @@ export function createPresetManagerUI(container, settingsOverride) {
     container.appendChild(presetManagerContainer);
 }
 
-export function initPresetManager() {
-    // Placeholder for future shared initialization logic
-}
-
 function handlePresetFileSelected(event) {
-    const file = event.target.files[0];
+    const inputElement = event.target;
+    const file = inputElement?.files?.[0];
     if (!file) return;
 
+    const t = managerConfig.t;
     const reader = new FileReader();
-    reader.onload = function(e) {
-        try {
-            const jsonData = JSON.parse(e.target.result);
 
-            if (!jsonData.moonlitEchoesPreset || !jsonData.presetName || !jsonData.settings) {
-                throw new Error(managerConfig.t`Invalid Moonlit Echoes theme preset file format`);
+    reader.onerror = () => {
+        const message = reader.error?.message || t`Invalid Moonlit Echoes theme preset file format`;
+        notifyError(`${t`Error importing preset:`} ${message}`);
+        inputElement.value = '';
+    };
+
+    reader.onload = (loadEvent) => {
+        try {
+            const jsonData = JSON.parse(String(loadEvent.target?.result ?? ''));
+
+            if (
+                !jsonData ||
+                typeof jsonData !== 'object' ||
+                !jsonData.moonlitEchoesPreset ||
+                typeof jsonData.presetName !== 'string' ||
+                !jsonData.settings ||
+                typeof jsonData.settings !== 'object' ||
+                Array.isArray(jsonData.settings)
+            ) {
+                throw new Error(t`Invalid Moonlit Echoes theme preset file format`);
+            }
+
+            let presetName = jsonData.presetName.trim();
+            if (presetName.startsWith('[Moonlit] ')) {
+                presetName = presetName.slice('[Moonlit] '.length).trim();
+            }
+            if (isForbiddenKey(presetName)) {
+                throw new Error(t`Invalid Moonlit Echoes theme preset file format`);
             }
 
             const { context, settings } = getContextAndSettings();
             if (!settings) {
-                throw new Error('Settings unavailable');
+                throw new Error(t`Invalid Moonlit Echoes theme preset format`);
             }
 
-            const presetName = jsonData.presetName;
-            settings.presets[presetName] = jsonData.settings;
+            if (!settings.presets || typeof settings.presets !== 'object') {
+                settings.presets = {};
+            }
+
+            settings.presets[presetName] = sanitizeImportedSettings(jsonData.settings);
             settings.activePreset = presetName;
 
             applyPresetToSettings(presetName);
             updatePresetSelector();
+            syncMoonlitPresetsWithThemeList();
 
             context.saveSettingsDebounced();
-            toastr.success(managerConfig.t`Preset "${presetName}" imported successfully`);
+            notifySuccess(t`Preset "${presetName}" imported successfully`);
         } catch (error) {
-            toastr.error(`Error importing preset: ${error.message}`);
+            notifyError(`${t`Error importing preset:`} ${error.message}`);
+        } finally {
+            inputElement.value = '';
         }
-
-        event.target.value = '';
     };
 
     reader.readAsText(file);
@@ -185,7 +326,7 @@ export function importPreset() {
     if (fileInput) {
         fileInput.click();
     } else {
-        toastr.error(managerConfig.t`File input element not found`);
+        notifyError(managerConfig.t`File input element not found`);
     }
 }
 
@@ -193,11 +334,12 @@ export function exportActivePreset() {
     const { settings } = getContextAndSettings();
     if (!settings) return;
 
+    const t = managerConfig.t;
     const presetName = settings.activePreset;
-    const preset = settings.presets?.[presetName];
+    const preset = hasOwn(settings.presets, presetName) ? settings.presets[presetName] : null;
 
     if (!preset) {
-        toastr.error(managerConfig.t`Preset "${presetName}" not found`);
+        notifyError(t`Moonlit Echoes theme preset "${presetName}" not found`);
         return;
     }
 
@@ -218,188 +360,207 @@ export function exportActivePreset() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
 
-    toastr.success(managerConfig.t`Preset "${presetName}" exported successfully`);
+    // Defer revocation for Safari/WKWebView and TauriTavern Web Host safety.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    // TauriTavern's native download-bridge already reports actual Save Dialog delivery/cancel.
+    if (!window.__TAURITAVERN__) {
+        notifySuccess(t`Moonlit Echoes theme preset "${presetName}" exported successfully`);
+    }
 }
 
 export function updateCurrentPreset() {
     const { context, settings } = getContextAndSettings();
-    if (!settings) return;
+    if (!settings || !settings.presets) return;
 
+    const t = managerConfig.t;
     const presetName = settings.activePreset;
+    if (isForbiddenKey(presetName)) return;
 
-    if (presetName === 'Default' && Object.keys(settings.presets).length > 1) {
-        if (!confirm(managerConfig.t`Are you sure you want to update the Default preset? This will overwrite the original settings.`)) {
-            return;
-        }
+    const commitUpdate = () => {
+        settings.presets[presetName] = snapshotCurrentSettings(settings);
+        context.saveSettingsDebounced();
+        notifySuccess(t`Moonlit Echoes theme preset "${presetName}" updated successfully`);
+    };
+
+    const defaultName = getDefaultPresetName();
+    if (presetName === defaultName && Object.keys(settings.presets).length > 1) {
+        import('../../../../../popup.js').then(({ POPUP_TYPE, callGenericPopup }) => {
+            callGenericPopup(
+                buildPopupContent(
+                    t`Update Current Preset`,
+                    t`Are you sure you want to update the Default preset? This will overwrite the original settings.`
+                ),
+                POPUP_TYPE.CONFIRM
+            ).then((confirmed) => {
+                if (!confirmed) return;
+                commitUpdate();
+            });
+        });
+        return;
     }
 
-    const currentSettings = {};
-    managerConfig.themeCustomSettings.forEach(({ varId }) => {
-        currentSettings[varId] = settings[varId];
-    });
-
-    settings.presets[presetName] = currentSettings;
-    context.saveSettingsDebounced();
-    toastr.success(managerConfig.t`Moonlit Echoes theme preset "${presetName}" updated successfully`);
+    commitUpdate();
 }
 
 export function saveAsNewPreset() {
+    const t = managerConfig.t;
+
     import('../../../../../popup.js').then(({ POPUP_TYPE, callGenericPopup }) => {
         callGenericPopup(
-            `<h3 data-i18n="Save New Moonlit Echoes Theme Preset">Save New Moonlit Echoes Theme Preset</h3>
-            <p data-i18n="Please enter a name for your new Moonlit Echoes theme preset:">Please enter a name for your new Moonlit Echoes theme preset:</p>`,
+            buildPopupContent(
+                t`Save New Moonlit Echoes Theme Preset`,
+                t`Please enter a name for your new Moonlit Echoes theme preset:`
+            ),
             POPUP_TYPE.INPUT,
             '',
-            'New preset name'
+            { placeholder: t`New preset name` }
         ).then((presetName) => {
-            if (!presetName) return;
+            if (presetName === null || presetName === undefined || presetName === false) return;
 
-            if (!presetName.trim()) {
-                toastr.error('Preset name cannot be empty');
+            const trimmedName = String(presetName).trim();
+            if (!trimmedName) {
+                notifyError(t`Preset name cannot be empty`);
+                return;
+            }
+
+            if (FORBIDDEN_KEYS.has(trimmedName)) {
+                notifyError(t`Invalid Moonlit Echoes theme preset format`);
                 return;
             }
 
             const { context, settings } = getContextAndSettings();
             if (!settings) return;
 
-            if (settings.presets[presetName]) {
-                import('../../../../../popup.js').then(({ POPUP_TYPE, callGenericPopup }) => {
-                    callGenericPopup(
-                        `<h3 data-i18n='Confirm Overwrite">Confirm Overwrite</h3>
-                        <p data-i18n='A preset named "${presetName}" already exists. Do you want to overwrite it?'>A preset named "${presetName}" already exists. Do you want to overwrite it?</p>`,
-                        POPUP_TYPE.CONFIRM
-                    ).then((confirmed) => {
-                        if (!confirmed) return;
-                        createNewPreset(presetName, context, settings);
-                    });
+            if (!settings.presets || typeof settings.presets !== 'object') {
+                settings.presets = {};
+            }
+
+            if (hasOwn(settings.presets, trimmedName)) {
+                callGenericPopup(
+                    buildPopupContent(
+                        t`Confirm Overwrite`,
+                        t`A preset named "${trimmedName}" already exists. Do you want to overwrite it?`
+                    ),
+                    POPUP_TYPE.CONFIRM
+                ).then((confirmed) => {
+                    if (!confirmed) return;
+                    createNewPreset(trimmedName, context, settings);
                 });
             } else {
-                createNewPreset(presetName, context, settings);
+                createNewPreset(trimmedName, context, settings);
             }
         });
     });
 }
 
 function createNewPreset(presetName, context, settings) {
-    const currentSettings = {};
-    managerConfig.themeCustomSettings.forEach(({ varId }) => {
-        currentSettings[varId] = settings[varId];
-    });
-
-    settings.presets[presetName] = currentSettings;
+    settings.presets[presetName] = snapshotCurrentSettings(settings);
     settings.activePreset = presetName;
 
     updatePresetSelector();
     syncMoonlitPresetsWithThemeList();
     context.saveSettingsDebounced();
-    toastr.success(managerConfig.t`Preset "${presetName}" saved successfully`);
+    notifySuccess(managerConfig.t`Preset "${presetName}" saved successfully`);
 }
 
 export function deleteCurrentPreset() {
     const { context, settings } = getContextAndSettings();
-    if (!settings) return;
+    if (!settings || !settings.presets) return;
 
+    const t = managerConfig.t;
     const presetName = settings.activePreset;
+    const defaultName = getDefaultPresetName();
 
     if (Object.keys(settings.presets).length <= 1) {
-        toastr.error(managerConfig.t`Cannot delete the only preset`);
+        notifyError(t`Cannot delete the only preset`);
         return;
     }
 
-    if (presetName === 'Moonlit Echoes') {
-        toastr.error(managerConfig.t`Cannot delete the Moonlit Echoes theme preset`);
+    if (presetName === defaultName) {
+        notifyError(t`Cannot delete the Moonlit Echoes theme preset`);
         return;
     }
 
     import('../../../../../popup.js').then(({ POPUP_TYPE, callGenericPopup }) => {
         callGenericPopup(
-            `<h3>${managerConfig.t`Delete Theme Preset`}</h3><p>${managerConfig.t`Are you sure you want to delete the preset "${presetName}"?`}</p>`,
+            buildPopupContent(
+                t`Delete Theme Preset`,
+                t`Are you sure you want to delete the preset "${presetName}"?`
+            ),
             POPUP_TYPE.CONFIRM
         ).then((confirmed) => {
             if (!confirmed) return;
 
-            const themeSelector = document.getElementById('themes');
-            if (themeSelector) {
-                const themeName = `${presetName} - by Rivelle`;
-                for (let i = 0; i < themeSelector.options.length; i++) {
-                    if (themeSelector.options[i].value === themeName) {
-                        themeSelector.remove(i);
-                        break;
-                    }
-                }
-            }
-
             delete settings.presets[presetName];
-            settings.activePreset = 'Default';
+            const fallbackPreset = getFallbackPresetName(settings.presets);
+            settings.activePreset = fallbackPreset;
 
-            applyPresetToSettings('Default');
+            applyPresetToSettings(fallbackPreset);
             updatePresetSelector();
             syncMoonlitPresetsWithThemeList();
             context.saveSettingsDebounced();
-            toastr.success(managerConfig.t`Preset "${presetName}" deleted successfully`);
+            notifySuccess(t`Preset "${presetName}" deleted successfully`);
         });
     });
 }
 
-export function loadPreset(presetName) {
+export function loadPreset(presetName, { syncThemeSelector = true } = {}) {
     const { context, settings } = getContextAndSettings();
-    if (!settings) return;
+    if (!settings || !settings.presets) return;
 
-    if (!settings.presets[presetName]) {
-        toastr.error(managerConfig.t`Preset "${presetName}" not found`);
+    const t = managerConfig.t;
+    if (!hasOwn(settings.presets, presetName)) {
+        notifyError(t`Moonlit Echoes theme preset "${presetName}" not found`);
         return;
     }
 
     settings.activePreset = presetName;
     applyPresetToSettings(presetName);
     updatePresetSelector();
-    managerConfig.updateThemeSelector(presetName);
+
+    if (syncThemeSelector) {
+        syncThemeSelectorOption(presetName);
+    }
+
     context.saveSettingsDebounced();
-    toastr.success(managerConfig.t`Preset "${presetName}" loaded successfully`);
+    notifySuccess(t`Preset "${presetName}" loaded successfully`);
 }
 
 export function applyActivePreset() {
     const { settings } = getContextAndSettings();
-    if (!settings) return;
+    if (!settings || !settings.presets) return;
 
-    if (!settings.activePreset || !settings.presets[settings.activePreset]) {
-        const firstPreset = Object.keys(settings.presets || {})[0] || 'Default';
-        settings.activePreset = firstPreset;
+    if (!settings.activePreset || !hasOwn(settings.presets, settings.activePreset)) {
+        settings.activePreset = getFallbackPresetName(settings.presets);
     }
 
     applyPresetToSettings(settings.activePreset);
 }
 
 export function applyPresetToSettings(presetName) {
-    const { context, settings } = getContextAndSettings();
-    if (!settings) return;
+    const { settings } = getContextAndSettings();
+    if (!settings || !settings.presets) return;
 
-    const preset = settings.presets?.[presetName];
-    if (!preset) return;
+    if (!hasOwn(settings.presets, presetName)) return;
 
-    managerConfig.themeCustomSettings.forEach(({ varId, default: defaultValue }) => {
-        const value = preset[varId] !== undefined ? preset[varId] : defaultValue;
-        settings[varId] = value;
-        managerConfig.applyThemeSetting(varId, value);
+    const preset = settings.presets[presetName];
+    if (!preset || typeof preset !== 'object') return;
+
+    getSettingsDefinitions().forEach((setting) => {
+        const varId = setting?.varId;
+        if (!varId || FORBIDDEN_KEYS.has(varId)) return;
+
+        const defaultValue = getSettingDefault(setting);
+        settings[varId] = hasOwn(preset, varId) && preset[varId] !== undefined
+            ? preset[varId]
+            : defaultValue;
     });
 
+    // Apply all CSS variables, checkbox CSS blocks, and rawCustomCss in one batch.
     managerConfig.applyAllThemeSettings();
     managerConfig.updateSettingsUI();
-
-    setTimeout(() => {
-        managerConfig.themeCustomSettings.forEach(({ varId, type }) => {
-            const value = settings[varId];
-            if (value === undefined) return;
-
-            if (type === 'color') {
-                managerConfig.updateColorPickerUI(varId, value);
-            } else if (type === 'select') {
-                managerConfig.updateSelectUI(varId, value);
-            }
-        });
-    }, 100);
 }
 
 export function updatePresetSelector() {
@@ -407,82 +568,26 @@ export function updatePresetSelector() {
     if (!presetSelector) return;
 
     const { settings } = getContextAndSettings();
-    if (!settings) return;
+    if (!settings || !settings.presets) return;
 
     presetSelector.innerHTML = '';
 
-    for (const presetName in settings.presets) {
+    Object.keys(settings.presets).forEach((presetName) => {
         const option = document.createElement('option');
         option.value = presetName;
         option.textContent = presetName;
         option.selected = settings.activePreset === presetName;
         presetSelector.appendChild(option);
-    }
-}
-
-export function handleMoonlitPresetImport(jsonData) {
-    if (!jsonData.moonlitEchoesPreset || !jsonData.presetName || !jsonData.settings) {
-        toastr.error('Invalid Moonlit Echoes preset format');
-        return;
-    }
-
-    const { context, settings } = getContextAndSettings();
-    if (!settings) return;
-
-    let presetName = jsonData.presetName;
-    if (presetName.startsWith('[Moonlit] ')) {
-        presetName = presetName.substring('[Moonlit] '.length);
-    }
-    if (!presetName.trim()) {
-        presetName = 'Imported Preset';
-    }
-
-    settings.presets[presetName] = jsonData.settings;
-    settings.activePreset = presetName;
-
-    applyPresetToSettings(presetName);
-    updatePresetSelector();
-    managerConfig.updateThemeSelector(presetName);
-    syncMoonlitPresetsWithThemeList();
-    context.saveSettingsDebounced();
-    toastr.success(managerConfig.t`Preset "${presetName}" imported successfully`);
+    });
 }
 
 export function syncMoonlitPresetsWithThemeList() {
     const { settings } = getContextAndSettings();
-    if (!settings) return;
+    if (!settings || !settings.presets) return;
 
-    const themeSelector = document.getElementById('themes');
-    if (!themeSelector) return;
-
-    const presets = settings.presets || {};
-    const existingPresetOptions = new Set();
-
-    Array.from(themeSelector.options).forEach(option => {
-        if (Object.keys(presets).includes(option.value)) {
-            existingPresetOptions.add(option.value);
-        }
-    });
-
-    for (let i = themeSelector.options.length - 1; i >= 0; i--) {
-        const option = themeSelector.options[i];
-        if (existingPresetOptions.has(option.value) && !presets[option.value]) {
-            themeSelector.remove(i);
-        }
+    if (!settings.activePreset || !hasOwn(settings.presets, settings.activePreset)) {
+        settings.activePreset = getFallbackPresetName(settings.presets);
     }
 
-    if (settings.enabled) {
-        const activePreset = settings.activePreset;
-        let optionExists = false;
-        for (let i = 0; i < themeSelector.options.length; i++) {
-            if (themeSelector.options[i].value === activePreset) {
-                optionExists = true;
-                break;
-            }
-        }
-
-        if (optionExists && themeSelector.value !== activePreset) {
-            themeSelector.value = activePreset;
-        }
-    }
+    updatePresetSelector();
 }

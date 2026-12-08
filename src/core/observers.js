@@ -1,334 +1,438 @@
 import { getSettings as getExtensionSettings } from '../services/settings-service.js';
 
+const PASSTHROUGH_SCHEME_RE = /^(?:data:|blob:|https?:|asset:|tauri:|file:)/i;
+
 function stripOrigin(url) {
     if (!url) return '';
-    if (url.startsWith(window.location.origin)) {
-        return url.replace(window.location.origin, '');
+    const origin = window.location?.origin;
+    if (origin && origin !== 'null' && url.startsWith(origin)) {
+        return url.slice(origin.length);
     }
     return url;
 }
 
-function parseAvatarSource(rawSrc) {
-    if (!rawSrc) return null;
+function safeDecodeSegment(segment) {
+    try {
+        return decodeURIComponent(segment);
+    } catch {
+        return segment;
+    }
+}
 
-    const normalized = stripOrigin(rawSrc);
-    const trimmed = normalized.startsWith('/') ? normalized.slice(1) : normalized;
+function encodePathSegments(path) {
+    return String(path)
+        .split('/')
+        .map((segment) => encodeURIComponent(segment))
+        .join('/');
+}
+
+function toCssUrl(url) {
+    const escaped = String(url)
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/[\r\n]/g, '');
+    return `url("${escaped}")`;
+}
+
+function formatSrcsetUrl(url) {
+    return String(url)
+        .replace(/,/g, '%2C')
+        .replace(/\s/g, (ch) => encodeURIComponent(ch));
+}
+
+function normalizeComparableUrl(url) {
+    if (!url) return '';
+    const stripped = stripOrigin(url.trim());
+    if (PASSTHROUGH_SCHEME_RE.test(stripped)) {
+        return stripped;
+    }
+    try {
+        const parsed = new URL(stripped, window.location.origin);
+        return `${parsed.pathname}${parsed.search}`;
+    } catch {
+        return stripped;
+    }
+}
+
+function parseAvatarSource(rawSrc) {
+    if (!rawSrc || typeof rawSrc !== 'string') {
+        return null;
+    }
+
+    const trimmedRaw = rawSrc.trim();
+    if (!trimmedRaw) {
+        return null;
+    }
+
+    const normalized = stripOrigin(trimmedRaw);
+
+    // Leave external/special scheme URLs completely untouched
+    if (PASSTHROUGH_SCHEME_RE.test(normalized)) {
+        return { type: null, file: normalized, passthrough: true, fromThumbnail: false };
+    }
 
     try {
         const parsed = new URL(normalized, window.location.origin);
-        if (parsed.pathname.endsWith('thumbnail')) {
+        if (parsed.pathname === '/thumbnail' || parsed.pathname.endsWith('/thumbnail')) {
             const type = parsed.searchParams.get('type');
             const file = parsed.searchParams.get('file');
-            if (type && file) {
-                return { type, file: decodeURIComponent(file) };
+            if ((type === 'avatar' || type === 'persona') && file) {
+                // URLSearchParams.get() already percent-decodes once; do not decode again
+                return { type, file, passthrough: false, fromThumbnail: true };
             }
         }
-    } catch (err) {
-        // Ignore URL parse errors and fall back to path inspection
+
+        if (parsed.pathname.startsWith('/characters/')) {
+            const rawPath = parsed.pathname.slice('/characters/'.length);
+            const decodedFile = rawPath.split('/').map(safeDecodeSegment).join('/');
+            return { type: 'avatar', file: decodedFile, passthrough: false, fromThumbnail: false };
+        }
+
+        if (parsed.pathname.startsWith('/User Avatars/') || parsed.pathname.startsWith('/User%20Avatars/')) {
+            const rawPath = parsed.pathname.replace(/^\/User(?:%20| )Avatars\//, '');
+            const decodedFile = rawPath.split('/').map(safeDecodeSegment).join('/');
+            return { type: 'persona', file: decodedFile, passthrough: false, fromThumbnail: false };
+        }
+    } catch {
+        // Fall through to plain relative path handling
     }
 
-    if (trimmed.startsWith('characters/')) {
-        return { type: 'avatar', file: trimmed.replace(/^characters\//, '') };
-    }
-
-    if (trimmed.startsWith('User Avatars/')) {
-        return { type: 'persona', file: trimmed.replace(/^User Avatars\//, '') };
-    }
-
-    return { type: null, file: trimmed };
+    const ensured = normalized.startsWith('/') ? normalized : `/${normalized}`;
+    return { type: null, file: ensured, passthrough: true, fromThumbnail: false };
 }
 
 function getAvatarSources(rawSrc) {
     const info = parseAvatarSource(rawSrc);
     if (!info) {
-        return { thumb: null, original: null };
+        return null;
     }
 
-    const { type, file } = info;
-    const ensureAbsolute = (path) => {
-        if (!path) return '';
-        return path.startsWith('/') ? path : `/${path}`;
-    };
+    if (info.passthrough) {
+        return {
+            thumb: info.file,
+            original: info.file,
+            fromThumbnail: false,
+            passthrough: true,
+        };
+    }
 
-    const thumb =
-        type === 'avatar' || type === 'persona'
-            ? `/thumbnail?type=${type}&file=${encodeURIComponent(file)}`
-            : ensureAbsolute(info.file);
-
-    const original =
-        type === 'avatar'
-            ? ensureAbsolute(`characters/${file}`)
-            : type === 'persona'
-                ? ensureAbsolute(`User Avatars/${file}`)
-                : ensureAbsolute(info.file);
+    const { type, file, fromThumbnail } = info;
+    const encodedSegments = encodePathSegments(file);
+    const thumb = `/thumbnail?type=${encodeURIComponent(type)}&file=${encodeURIComponent(file)}`;
+    const original = type === 'avatar'
+        ? `/characters/${encodedSegments}`
+        : `/User%20Avatars/${encodedSegments}`;
 
     return {
-        thumb: stripOrigin(thumb),
-        original: stripOrigin(original),
+        thumb,
+        original,
+        fromThumbnail,
+        passthrough: false,
     };
-}
-
-function formatSrcsetUrl(url) {
-    try {
-        return encodeURI(url).replace(/,/g, '%2C');
-    } catch (err) {
-        return url.replace(/,/g, '%2C');
-    }
-}
-
-function applyAvatarSources(mes, avatarImg, preferOriginal) {
-    const srcCandidate = avatarImg.getAttribute('src') || avatarImg.getAttribute('data-src');
-    if (!srcCandidate) return;
-
-    const { thumb, original } = getAvatarSources(srcCandidate);
-    if (!thumb && !original) return;
-
-    const thumbUrl = thumb || original;
-    const originalUrl = original || thumbUrl;
-    const targetUrl = preferOriginal ? originalUrl : thumbUrl;
-
-    mes.dataset.avatarThumb = thumbUrl;
-    mes.dataset.avatarOriginal = originalUrl;
-    mes.dataset.avatar = targetUrl;
-
-    mes.style.setProperty('--mes-avatar-thumb-url', `url('${thumbUrl}')`);
-    mes.style.setProperty('--mes-avatar-original-url', `url('${originalUrl}')`);
-    mes.style.setProperty('--mes-avatar-url', `url('${targetUrl}')`);
-
-    const currentSrc = stripOrigin(avatarImg.getAttribute('src') || '');
-    const desiredSrc = stripOrigin(thumbUrl);
-    if (desiredSrc && currentSrc !== desiredSrc) {
-        avatarImg.setAttribute('src', thumbUrl);
-    }
-
-    if (preferOriginal && originalUrl && originalUrl !== thumbUrl) {
-        avatarImg.setAttribute('srcset', formatSrcsetUrl(originalUrl));
-    } else {
-        avatarImg.removeAttribute('srcset');
-    }
 }
 
 /**
- * Initialize avatar injector observer.
- * Injects avatar URLs into message elements so they can be used in CSS.
- * @returns {function} Function to manually trigger avatar updates.
+ * Create the avatar injector controller (does not auto-start).
+ * Observes `#chat` with `{ childList: true }` ONLY so streaming tokens inside
+ * `.mes_text` incur zero observer work, and processes newly added `.mes` nodes
+ * synchronously (avoiding virtualized-scroll FOUC).
+ *
+ * @returns {{ start: Function, stop: Function, refresh: Function }} Controller methods.
  */
 export function initAvatarInjector() {
-    function updateAvatars() {
-        const context = SillyTavern.getContext();
+    let chatObserver = null;
+    let active = false;
+    let cacheGeneration = 0;
+    const mesStateCache = new WeakMap();
+
+    function getAvatarMode() {
+        const context = SillyTavern?.getContext?.();
         const settings = getExtensionSettings(context) || {};
-        const preferOriginal =
-            settings.useOriginalAvatarImages === true ||
-            document.body.classList.contains('ripplestyle');
+        if (!settings.enabled) {
+            return { enabled: false, preferOriginal: false, isRipple: false };
+        }
+        const isRipple = Boolean(document.body?.classList?.contains('ripplestyle'));
+        const preferOriginal = settings.useOriginalAvatarImages === true || isRipple;
+        return { enabled: true, preferOriginal, isRipple };
+    }
 
-        document.querySelectorAll('.mes').forEach((mes) => {
-            const avatarImg = mes.querySelector('.avatar img');
-            if (!avatarImg) return;
+    function applyToMessage(mes, preferOriginal, isRipple) {
+        if (!mes || mes.nodeType !== 1) {
+            return;
+        }
 
-            applyAvatarSources(mes, avatarImg, preferOriginal);
+        const avatarImg = mes.querySelector('.avatar img');
+        if (!avatarImg) {
+            return;
+        }
+
+        const srcCandidate = avatarImg.getAttribute('src') || avatarImg.getAttribute('data-src') || '';
+        if (!srcCandidate) {
+            return;
+        }
+
+        const cached = mesStateCache.get(mes);
+        if (
+            cached &&
+            cached.generation === cacheGeneration &&
+            cached.srcCandidate === srcCandidate &&
+            cached.preferOriginal === preferOriginal &&
+            cached.isRipple === isRipple
+        ) {
+            return;
+        }
+
+        const sources = getAvatarSources(srcCandidate);
+        if (!sources) {
+            return;
+        }
+
+        const thumbUrl = sources.thumb || sources.original;
+        const originalUrl = sources.original || thumbUrl;
+        // If host already rendered the original image (e.g. TauriTavern avatar_persona_original_images_enabled),
+        // keep using originalUrl so CSS backgrounds reuse the cached image without extra /thumbnail fetches.
+        const useOriginalForCss = preferOriginal || (!sources.fromThumbnail && !sources.passthrough);
+        const targetUrl = useOriginalForCss ? originalUrl : thumbUrl;
+
+        mes.dataset.avatarThumb = thumbUrl;
+        mes.dataset.avatarOriginal = originalUrl;
+        mes.dataset.avatar = targetUrl;
+
+        mes.style.setProperty('--mes-avatar-thumb-url', toCssUrl(thumbUrl));
+        mes.style.setProperty('--mes-avatar-original-url', toCssUrl(originalUrl));
+        mes.style.setProperty('--mes-avatar-url', toCssUrl(targetUrl));
+
+        const currentComparable = normalizeComparableUrl(avatarImg.getAttribute('src') || '');
+        const originalComparable = normalizeComparableUrl(originalUrl);
+        const shouldUpgradeViaSrcset =
+            preferOriginal &&
+            !sources.passthrough &&
+            Boolean(originalUrl) &&
+            currentComparable !== originalComparable;
+
+        if (shouldUpgradeViaSrcset) {
+            const formatted = formatSrcsetUrl(originalUrl);
+            if (avatarImg.getAttribute('srcset') !== formatted) {
+                avatarImg.setAttribute('srcset', formatted);
+            }
+            avatarImg.dataset.moonlitSrcset = '1';
+        } else if (avatarImg.dataset.moonlitSrcset === '1') {
+            avatarImg.removeAttribute('srcset');
+            delete avatarImg.dataset.moonlitSrcset;
+        }
+
+        mesStateCache.set(mes, {
+            generation: cacheGeneration,
+            srcCandidate,
+            preferOriginal,
+            isRipple,
         });
     }
 
-    updateAvatars();
+    function refresh() {
+        const mode = getAvatarMode();
+        if (!mode.enabled) {
+            return;
+        }
 
-    let debounceTimer;
-    const observerCallback = () => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(updateAvatars, 100);
-    };
-
-    const chatContainer = document.getElementById('chat');
-    if (chatContainer) {
-        const observer = new MutationObserver(observerCallback);
-        observer.observe(chatContainer, { childList: true, subtree: true });
+        const chatContainer = document.getElementById('chat');
+        const scope = chatContainer || document;
+        scope.querySelectorAll('.mes').forEach((mes) => {
+            applyToMessage(mes, mode.preferOriginal, mode.isRipple);
+        });
     }
 
-    window.updateAvatars = updateAvatars;
-    return updateAvatars;
+    function start() {
+        const mode = getAvatarMode();
+        if (!mode.enabled) {
+            stop();
+            return;
+        }
+
+        const chatContainer = document.getElementById('chat');
+        if (!active && chatContainer) {
+            chatObserver = new MutationObserver((records) => {
+                const currentMode = getAvatarMode();
+                if (!currentMode.enabled) {
+                    return;
+                }
+
+                for (const record of records) {
+                    for (const node of record.addedNodes) {
+                        if (node.nodeType !== 1) {
+                            continue;
+                        }
+                        if (node.classList.contains('mes')) {
+                            applyToMessage(node, currentMode.preferOriginal, currentMode.isRipple);
+                        } else if (node.firstElementChild?.classList?.contains('mes')) {
+                            node.querySelectorAll('.mes').forEach((mes) => {
+                                applyToMessage(mes, currentMode.preferOriginal, currentMode.isRipple);
+                            });
+                        }
+                    }
+                }
+            });
+
+            // Observe ONLY direct children of #chat (no subtree: true!)
+            chatObserver.observe(chatContainer, { childList: true });
+            active = true;
+        }
+
+        refresh();
+    }
+
+    function stop() {
+        active = false;
+        if (chatObserver) {
+            chatObserver.disconnect();
+            chatObserver = null;
+        }
+        cacheGeneration += 1;
+
+        const chatContainer = document.getElementById('chat');
+        if (chatContainer) {
+            chatContainer.querySelectorAll('.mes').forEach((mes) => {
+                mes.style.removeProperty('--mes-avatar-thumb-url');
+                mes.style.removeProperty('--mes-avatar-original-url');
+                mes.style.removeProperty('--mes-avatar-url');
+                delete mes.dataset.avatarThumb;
+                delete mes.dataset.avatarOriginal;
+                delete mes.dataset.avatar;
+
+                const avatarImg = mes.querySelector('.avatar img[data-moonlit-srcset="1"]');
+                if (avatarImg) {
+                    avatarImg.removeAttribute('srcset');
+                    delete avatarImg.dataset.moonlitSrcset;
+                }
+            });
+        }
+    }
+
+    window.updateAvatars = refresh;
+
+    return {
+        start,
+        stop,
+        refresh,
+    };
 }
 
 /**
- * Initialize monitoring of #form_sheld height and expose helper controls.
- * @returns {{update: function, start: function, stop: function}} Control helpers.
+ * Create a lightweight `#form_sheld` height monitor (does not auto-start).
+ * Discovers `#form_sheld` once (disconnecting discovery immediately), then uses
+ * ONLY `ResizeObserver` with memoized integer pixel writes including `0px` when hidden.
+ *
+ * @returns {{ update: Function, start: Function, stop: Function }} Control helpers.
  */
 export function initFormSheldHeightMonitor() {
-    let isInitialized = false;
+    let resizeObserver = null;
+    let discoveryObserver = null;
+    let active = false;
+    let lastWrittenHeight = null;
 
-    function getAccurateHeight(element) {
-        if (!element) return 0;
-        const rect = element.getBoundingClientRect();
-        return rect.height;
+    function writeHeight(rawHeight) {
+        const rounded = Math.max(0, Math.round(Number.isFinite(rawHeight) ? rawHeight : 0));
+        if (rounded === lastWrittenHeight) {
+            return;
+        }
+        lastWrittenHeight = rounded;
+        document.documentElement?.style?.setProperty('--formSheldHeight', `${rounded}px`);
+    }
+
+    function measureElementHeight(element) {
+        if (!element || !element.isConnected) {
+            return 0;
+        }
+        return element.getBoundingClientRect().height;
     }
 
     function updateFormSheldHeight() {
-        const formSheld = document.getElementById('form_sheld');
-        if (formSheld) {
-            const height = getAccurateHeight(formSheld);
-            if (height > 0) {
-                document.documentElement.style.setProperty('--formSheldHeight', `${height}px`);
-                isInitialized = true;
-            }
+        if (!active) {
+            return;
         }
+        const formSheld = document.getElementById('form_sheld');
+        writeHeight(formSheld ? measureElementHeight(formSheld) : 0);
     }
 
-    const mutationObserver = new MutationObserver((mutations) => {
-        let shouldUpdate = false;
+    function attachResizeObserver(formSheld) {
+        if (discoveryObserver) {
+            discoveryObserver.disconnect();
+            discoveryObserver = null;
+        }
 
-        for (const mutation of mutations) {
-            if (mutation.target.id === 'form_sheld' || mutation.target.closest?.('#form_sheld')) {
-                shouldUpdate = true;
-                break;
-            }
+        if (resizeObserver) {
+            resizeObserver.disconnect();
+            resizeObserver = null;
+        }
 
-            if (mutation.addedNodes.length) {
-                for (const node of mutation.addedNodes) {
-                    if (
-                        node.id === 'form_sheld' ||
-                        (node.nodeType === 1 && node.querySelector && node.querySelector('#form_sheld'))
-                    ) {
-                        shouldUpdate = true;
-                        break;
-                    }
+        if (typeof ResizeObserver === 'function') {
+            resizeObserver = new ResizeObserver((entries) => {
+                if (!active) {
+                    return;
                 }
-            }
-        }
-
-        if (shouldUpdate) {
-            setTimeout(updateFormSheldHeight, 0);
-        }
-    });
-
-    const resizeObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-            if (entry.target.id === 'form_sheld') {
-                const { height } = entry.contentRect;
-                if (height > 0) {
-                    document.documentElement.style.setProperty('--formSheldHeight', `${height}px`);
-                    isInitialized = true;
+                for (const entry of entries) {
+                    const borderBox = Array.isArray(entry.borderBoxSize)
+                        ? entry.borderBoxSize[0]
+                        : entry.borderBoxSize;
+                    const height = borderBox?.blockSize ?? entry.target.getBoundingClientRect().height;
+                    writeHeight(height);
                 }
-            }
-        }
-    });
-
-    function stopObservers() {
-        resizeObserver.disconnect();
-        mutationObserver.disconnect();
-    }
-
-    function startObservers() {
-        stopObservers();
-
-        const formSheld = document.getElementById('form_sheld');
-        if (formSheld) {
+            });
             resizeObserver.observe(formSheld);
-            mutationObserver.observe(formSheld, {
-                childList: true,
-                subtree: true,
-                attributes: true,
-                characterData: true,
-            });
-
-            const parent = formSheld.parentElement;
-            if (parent) {
-                mutationObserver.observe(parent, {
-                    attributes: true,
-                    attributeFilter: ['style', 'class'],
-                });
-            }
-
-            updateFormSheldHeight();
         }
+
+        writeHeight(measureElementHeight(formSheld));
     }
 
-    const bodyObserver = new MutationObserver((mutations) => {
-        for (const mutation of mutations) {
-            if (mutation.addedNodes.length) {
-                for (const node of mutation.addedNodes) {
-                    if (
-                        node.id === 'form_sheld' ||
-                        (node.nodeType === 1 && node.querySelector && node.querySelector('#form_sheld'))
-                    ) {
-                        setTimeout(startObservers, 50);
-                        return;
-                    }
-                }
-            }
+    function start() {
+        if (active) {
+            updateFormSheldHeight();
+            return;
         }
+
+        active = true;
 
         const formSheld = document.getElementById('form_sheld');
-        if (formSheld && !isInitialized) {
-            setTimeout(startObservers, 50);
+        if (formSheld) {
+            attachResizeObserver(formSheld);
+            return;
         }
-    });
 
-    function onTextAreaInput() {
-        updateFormSheldHeight();
-        setTimeout(updateFormSheldHeight, 10);
-        setTimeout(updateFormSheldHeight, 100);
-    }
-
-    function setupTextAreaListener() {
-        const textArea = document.getElementById('send_textarea');
-        if (textArea) {
-            textArea.removeEventListener('input', onTextAreaInput);
-            textArea.addEventListener('input', onTextAreaInput);
+        const root = document.body || document.documentElement;
+        if (!root) {
+            return;
         }
-    }
 
-    window.addEventListener('resize', updateFormSheldHeight);
-    window.addEventListener('orientationchange', () => {
-        updateFormSheldHeight();
-        setTimeout(updateFormSheldHeight, 100);
-        setTimeout(updateFormSheldHeight, 500);
-    });
-
-    document.addEventListener('DOMContentLoaded', () => {
-        startObservers();
-        setupTextAreaListener();
-        updateFormSheldHeight();
-        setTimeout(updateFormSheldHeight, 100);
-        setTimeout(updateFormSheldHeight, 500);
-        setTimeout(updateFormSheldHeight, 1000);
-    });
-
-    window.addEventListener('load', () => {
-        startObservers();
-        setupTextAreaListener();
-        updateFormSheldHeight();
-        setTimeout(updateFormSheldHeight, 500);
-    });
-
-    function setupUIListeners() {
-        document.querySelectorAll('#qr--bar .qr--option').forEach((button) => {
-            button.addEventListener('click', () => {
-                setTimeout(updateFormSheldHeight, 10);
-                setTimeout(updateFormSheldHeight, 100);
-            });
+        discoveryObserver = new MutationObserver(() => {
+            if (!active) {
+                return;
+            }
+            const found = document.getElementById('form_sheld');
+            if (found) {
+                attachResizeObserver(found);
+            }
         });
 
-        const optionsButton = document.getElementById('options_button');
-        if (optionsButton) {
-            optionsButton.addEventListener('click', () => {
-                setTimeout(updateFormSheldHeight, 10);
-                setTimeout(updateFormSheldHeight, 100);
-            });
-        }
+        discoveryObserver.observe(root, { childList: true, subtree: true });
     }
 
-    setTimeout(setupUIListeners, 1000);
-
-    bodyObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-    });
-
-    startObservers();
-    setupTextAreaListener();
-    updateFormSheldHeight();
+    function stop() {
+        active = false;
+        if (discoveryObserver) {
+            discoveryObserver.disconnect();
+            discoveryObserver = null;
+        }
+        if (resizeObserver) {
+            resizeObserver.disconnect();
+            resizeObserver = null;
+        }
+        lastWrittenHeight = null;
+        document.documentElement?.style?.removeProperty('--formSheldHeight');
+    }
 
     return {
         update: updateFormSheldHeight,
-        start: startObservers,
-        stop: stopObservers,
+        start,
+        stop,
     };
 }

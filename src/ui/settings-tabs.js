@@ -1,7 +1,11 @@
 import {
     tabMappings as defaultTabMappings,
     themeCustomSettings as defaultThemeCustomSettings,
+    getThemeCustomSettings as defaultGetThemeCustomSettings,
 } from '../config/theme-settings.js';
+
+const TAB_STYLES_ID = 'moonlit-tab-styles';
+const SECTION_STYLES_ID = 'moonlit-section-styles';
 
 const defaultTranslate = (strings, ...values) => strings.reduce((result, part, index) => {
     const value = index < values.length ? values[index] : '';
@@ -14,6 +18,7 @@ let tabsConfig = {
     t: defaultTranslate,
     tabMappings: defaultTabMappings,
     themeCustomSettings: defaultThemeCustomSettings,
+    getThemeCustomSettings: defaultGetThemeCustomSettings,
     createSettingItem: noop,
     addModernCompactStyles: noop,
 };
@@ -25,9 +30,19 @@ export function configureSettingsTabs(options = {}) {
         t: options.t || tabsConfig.t,
         tabMappings: options.tabMappings || tabsConfig.tabMappings,
         themeCustomSettings: options.themeCustomSettings || tabsConfig.themeCustomSettings,
+        getThemeCustomSettings: options.getThemeCustomSettings || tabsConfig.getThemeCustomSettings,
         createSettingItem: options.createSettingItem || tabsConfig.createSettingItem,
         addModernCompactStyles: options.addModernCompactStyles || tabsConfig.addModernCompactStyles,
     };
+}
+
+function insertStyleElement(styleElement) {
+    const customStyle = document.getElementById('custom-style');
+    if (customStyle && customStyle.parentNode === document.head) {
+        document.head.insertBefore(styleElement, customStyle);
+    } else {
+        document.head.appendChild(styleElement);
+    }
 }
 
 export function createTabbedSettingsUI(container, settings) {
@@ -52,10 +67,11 @@ export function createTabbedSettingsUI(container, settings) {
         { id: 'mobile-devices', label: t`Mobile Devices` },
     ];
 
-    const activeTabId = getActiveTab();
+    const activeTabId = getActiveTab(tabs.map((tab) => tab.id));
 
     tabs.forEach((tab) => {
         const button = document.createElement('button');
+        button.type = 'button';
         button.id = `moonlit-tab-btn-${tab.id}`;
         button.classList.add('moonlit-tab-button');
         button.textContent = tab.label;
@@ -73,8 +89,8 @@ export function createTabbedSettingsUI(container, settings) {
         }
 
         button.addEventListener('click', () => {
-            document.querySelectorAll('.moonlit-tab-button').forEach(btn => btn.classList.remove('active'));
-            document.querySelectorAll('.moonlit-tab-content').forEach(node => node.classList.remove('active'));
+            tabsContainer.querySelectorAll('.moonlit-tab-button').forEach((btn) => btn.classList.remove('active'));
+            tabsContainer.querySelectorAll('.moonlit-tab-content').forEach((node) => node.classList.remove('active'));
 
             button.classList.add('active');
             content.classList.add('active');
@@ -100,8 +116,9 @@ function enhancedPopulateTabContent(tabs, tabContents, settings) {
 
 function populateTabContent(tabs, tabContents, settings, firstSectionAlwaysExpanded = false) {
     const categorizedSettings = {};
+    const settingsList = tabsConfig.getThemeCustomSettings?.() || tabsConfig.themeCustomSettings || [];
 
-    tabsConfig.themeCustomSettings.forEach(setting => {
+    settingsList.forEach((setting) => {
         const category = setting.category || 'general';
         if (!categorizedSettings[category]) {
             categorizedSettings[category] = [];
@@ -109,14 +126,14 @@ function populateTabContent(tabs, tabContents, settings, firstSectionAlwaysExpan
         categorizedSettings[category].push(setting);
     });
 
-    tabs.forEach(tab => {
-        const tabContent = document.getElementById(`moonlit-tab-content-${tab.id}`);
+    tabs.forEach((tab) => {
+        const tabContent = tabContents.querySelector(`#moonlit-tab-content-${tab.id}`);
         if (!tabContent) return;
 
         const categories = tabsConfig.tabMappings[tab.id] || [];
         let isFirstSection = true;
 
-        categories.forEach(category => {
+        categories.forEach((category) => {
             if (!categorizedSettings[category] || categorizedSettings[category].length === 0) {
                 return;
             }
@@ -185,7 +202,7 @@ function populateTabContent(tabs, tabContents, settings, firstSectionAlwaysExpan
             }
 
             const categorySettings = categorizedSettings[category];
-            categorySettings.forEach(setting => {
+            categorySettings.forEach((setting) => {
                 const settingContainer = document.createElement('div');
                 settingContainer.classList.add('theme-setting-item');
 
@@ -233,12 +250,17 @@ function saveActiveTab(tabId) {
     }
 }
 
-function getActiveTab() {
+function getActiveTab(validTabIds = []) {
+    const fallbackId = validTabIds[0] || 'core-settings';
     try {
-        return localStorage.getItem('moonlit_active_tab') || 'core-settings';
+        const savedTabId = localStorage.getItem('moonlit_active_tab');
+        if (savedTabId && (validTabIds.length === 0 || validTabIds.includes(savedTabId))) {
+            return savedTabId;
+        }
     } catch (error) {
-        return 'core-settings';
+        // Ignore storage errors
     }
+    return fallbackId;
 }
 
 function getCategoryDisplayName(category) {
@@ -258,35 +280,38 @@ function getCategoryDisplayName(category) {
         'mobile-detailed-settings': t`Mobile Detailed Settings`,
         'colors': t`Theme Colors`,
         'background': t`Background Settings`,
-        'chat': t`Chat Interface Settings`,
+        'chat': t`Chat Interface`,
         'visualNovel': t`Visual Novel Mode`,
-        'features': t`Advanced Features`,
+        'features': t`Advanced Settings`,
         'general': t`General Settings`,
-        'mobileSettings': t`Mobile Device Settings`,
+        'mobileSettings': t`Mobile Devices`,
     };
 
     return categoryNames[category] || category;
 }
 
 function addTabStyles() {
-    if (document.getElementById('moonlit-tab-styles')) {
+    if (document.getElementById(TAB_STYLES_ID)) {
         return;
     }
 
     const styleElement = document.createElement('style');
-    styleElement.id = 'moonlit-tab-styles';
+    styleElement.id = TAB_STYLES_ID;
     styleElement.textContent = `
-        .moonlit-tabs {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tabs,
+        #moonlit_echoes_popout .moonlit-tabs {
             margin-bottom: 20px;
         }
 
-        .moonlit-tab-buttons {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-buttons,
+        #moonlit_echoes_popout .moonlit-tab-buttons {
             display: flex;
             border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
             margin-bottom: 15px;
         }
 
-        .moonlit-tab-button {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-button,
+        #moonlit_echoes_popout .moonlit-tab-button {
             padding: 8px 10px;
             background: none;
             border: none;
@@ -294,121 +319,159 @@ function addTabStyles() {
             cursor: pointer;
             color: var(--SmartThemeBodyColor);
             opacity: 0.7;
-            transition: all 0.5s ease;
+            transition: opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.25s ease;
         }
 
-        .moonlit-tab-button:hover {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-button:hover,
+        #moonlit_echoes_popout .moonlit-tab-button:hover {
             opacity: 0.9;
         }
 
-        .moonlit-tab-button.active {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-button.active,
+        #moonlit_echoes_popout .moonlit-tab-button.active {
             opacity: 1;
             border-bottom: 1px solid var(--SmartThemeBodyColor);
         }
 
-        .moonlit-tab-content {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-content,
+        #moonlit_echoes_popout .moonlit-tab-content {
             display: none;
         }
 
-        .moonlit-tab-content.active {
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-content.active,
+        #moonlit_echoes_popout .moonlit-tab-content.active {
             display: block;
+        }
+
+        body.reduced-motion #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-button,
+        body.reduced-motion #moonlit_echoes_popout .moonlit-tab-button {
+            transition: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #SillyTavernMoonlitEchoesTheme-drawer .moonlit-tab-button,
+            #moonlit_echoes_popout .moonlit-tab-button {
+                transition: none;
+            }
         }
     `;
 
-    document.head.appendChild(styleElement);
+    insertStyleElement(styleElement);
 }
 
 function addCollapsibleSectionStyles() {
-    if (document.getElementById('moonlit-section-styles')) {
+    if (document.getElementById(SECTION_STYLES_ID)) {
         return;
     }
 
     const styleElement = document.createElement('style');
-    styleElement.id = 'moonlit-section-styles';
+    styleElement.id = SECTION_STYLES_ID;
     styleElement.textContent = `
-    .moonlit-section {
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
-        border-radius: 5px;
-        margin-bottom: 15px;
-        overflow: hidden;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section,
+        #moonlit_echoes_popout .moonlit-section {
+            border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
+            border-radius: 5px;
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
 
-    .moonlit-section-header {
-        background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-        padding: 5px 12px;
-        border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section-header,
+        #moonlit_echoes_popout .moonlit-section-header {
+            background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+            padding: 5px 12px;
+            border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
+        }
 
-    .moonlit-first-section-header {
-        padding: 10px 12px;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-first-section-header,
+        #moonlit_echoes_popout .moonlit-first-section-header {
+            padding: 10px 12px;
+        }
 
-    .moonlit-first-section .moonlit-section-toggle h4 {
-        font-weight: 600;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-first-section .moonlit-section-toggle h4,
+        #moonlit_echoes_popout .moonlit-first-section .moonlit-section-toggle h4 {
+            font-weight: 600;
+        }
 
-    .moonlit-section-toggle {
-        cursor: pointer;
-        user-select: none;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section-toggle,
+        #moonlit_echoes_popout .moonlit-section-toggle {
+            cursor: pointer;
+            user-select: none;
+        }
 
-    .moonlit-section-toggle i {
-        font-size: 0.9em;
-        opacity: 0.7;
-        margin-left: 8px;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section-toggle i,
+        #moonlit_echoes_popout .moonlit-section-toggle i {
+            font-size: 0.9em;
+            opacity: 0.7;
+            margin-left: 8px;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
 
-    .moonlit-section.expanded .moonlit-section-toggle i {
-        opacity: 1;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section.expanded .moonlit-section-toggle i,
+        #moonlit_echoes_popout .moonlit-section.expanded .moonlit-section-toggle i {
+            opacity: 1;
+        }
 
-    .moonlit-section-content {
-        max-height: 0;
-        overflow: hidden;
-        padding: 0 10px;
-        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-        opacity: 0;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section-content,
+        #moonlit_echoes_popout .moonlit-section-content {
+            display: none;
+            padding: 10px;
+        }
 
-    .moonlit-section.expanded .moonlit-section-content {
-        max-height: 2000px;
-        padding: 10px;
-        opacity: 1;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section.expanded .moonlit-section-content,
+        #moonlit_echoes_popout .moonlit-section.expanded .moonlit-section-content {
+            display: block;
+        }
 
-    .checkbox-container {
-        margin: 10px 0;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .checkbox-container,
+        #moonlit_echoes_popout .checkbox-container {
+            margin: 10px 0;
+        }
 
-    .checkbox-container > div {
-        display: flex;
-        align-items: center;
-        padding: 2px 0;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .checkbox-container > div,
+        #moonlit_echoes_popout .checkbox-container > div {
+            display: flex;
+            align-items: center;
+            padding: 2px 0;
+        }
 
-    .checkbox-container label {
-        flex-grow: 1;
-        cursor: pointer;
-        user-select: none;
-        margin-right: 10px;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .checkbox-container label,
+        #moonlit_echoes_popout .checkbox-container label {
+            flex-grow: 1;
+            cursor: pointer;
+            user-select: none;
+            margin-right: 10px;
+        }
 
-    .checkbox-container input[type="checkbox"] {
-        width: 18px;
-        height: 18px;
-        cursor: pointer;
-        margin-left: auto;
-        margin-right: unset;
-        accent-color: var(--customThemeColor, var(--SmartThemeBodyColor));
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .checkbox-container input[type="checkbox"],
+        #moonlit_echoes_popout .checkbox-container input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            margin-left: auto;
+            margin-right: unset;
+            accent-color: var(--customThemeColor, var(--SmartThemeBodyColor));
+        }
 
-    .checkbox-container small {
-        margin-top: 4px;
-        padding-left: 0;
-        opacity: 0.7;
-        line-height: 1.4;
-    }
+        #SillyTavernMoonlitEchoesTheme-drawer .checkbox-container small,
+        #moonlit_echoes_popout .checkbox-container small {
+            margin-top: 4px;
+            padding-left: 0;
+            opacity: 0.7;
+            line-height: 1.4;
+        }
+
+        body.reduced-motion #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section-toggle i,
+        body.reduced-motion #moonlit_echoes_popout .moonlit-section-toggle i {
+            transition: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #SillyTavernMoonlitEchoesTheme-drawer .moonlit-section-toggle i,
+            #moonlit_echoes_popout .moonlit-section-toggle i {
+                transition: none;
+            }
+        }
     `;
 
-    document.head.appendChild(styleElement);
+    insertStyleElement(styleElement);
 }

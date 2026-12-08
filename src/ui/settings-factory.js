@@ -1,18 +1,58 @@
-import { t } from '../../../../../i18n.js';
-import { EXTENSION_FOLDER_PATH } from '../config/theme-info.js';
-import { themeCustomSettings } from '../config/theme-settings.js';
+import { t as defaultTranslate } from '../../../../../i18n.js';
+import {
+    themeCustomSettings as defaultThemeCustomSettings,
+    getThemeCustomSettings as defaultGetThemeCustomSettings,
+} from '../config/theme-settings.js';
 import { getSettings as getExtensionSettings, saveSettings as saveExtensionSettings } from '../services/settings-service.js';
-import { rgbaToHex, getAlphaFromRgba } from '../utils/color.js';
+import { rgbaToHex, getAlphaFromRgba, hexToRgba, parseColorInput } from '../utils/color.js';
 
 const SETTINGS_STYLES_ID = 'moonlit-modern-styles';
 const SETTINGS_STYLES_URL = new URL('./settings-factory.css', import.meta.url).href;
+const RAW_CSS_DEBOUNCE_MS = 150;
 
-let applyThemeSettingFn = () => {};
-let applyRawCustomCssFn = () => {};
+const noop = () => {};
+
+let factoryConfig = {
+    settingsKey: '',
+    getThemeCustomSettings: defaultGetThemeCustomSettings,
+    applyThemeSetting: noop,
+    applyCheckboxCssBlock: noop,
+    applyRawCustomCss: noop,
+    t: defaultTranslate,
+};
 
 export function configureSettingsFactory(options = {}) {
-    applyThemeSettingFn = options.applyThemeSetting || (() => {});
-    applyRawCustomCssFn = options.applyRawCustomCss || (() => {});
+    factoryConfig = {
+        ...factoryConfig,
+        ...options,
+        getThemeCustomSettings: options.getThemeCustomSettings || factoryConfig.getThemeCustomSettings,
+        applyThemeSetting: options.applyThemeSetting || factoryConfig.applyThemeSetting,
+        applyCheckboxCssBlock: options.applyCheckboxCssBlock || factoryConfig.applyCheckboxCssBlock,
+        applyRawCustomCss: options.applyRawCustomCss || factoryConfig.applyRawCustomCss,
+        t: options.t || factoryConfig.t,
+    };
+}
+
+function getSettingsDefinitions() {
+    if (typeof factoryConfig.getThemeCustomSettings === 'function') {
+        return factoryConfig.getThemeCustomSettings();
+    }
+    return defaultThemeCustomSettings;
+}
+
+function getCurrentSettings(context) {
+    if (factoryConfig.settingsKey && context?.extensionSettings?.[factoryConfig.settingsKey]) {
+        return context.extensionSettings[factoryConfig.settingsKey];
+    }
+    return getExtensionSettings(context);
+}
+
+function getSettingDefault(setting) {
+    return setting.default !== undefined ? setting.default : setting.defaultValue;
+}
+
+function getSettingDisplayText(setting) {
+    return setting.displayText ?? setting.name ?? setting.varId;
 }
 
 export function addModernCompactStyles() {
@@ -24,91 +64,13 @@ export function addModernCompactStyles() {
     linkElement.id = SETTINGS_STYLES_ID;
     linkElement.rel = 'stylesheet';
     linkElement.href = SETTINGS_STYLES_URL;
-    document.head.appendChild(linkElement);
-}
 
-export function createCustomSettingsUI(container, settings) {
-    const categories = {};
-    themeCustomSettings.forEach(setting => {
-        const category = setting.category || 'general';
-        if (!categories[category]) {
-            categories[category] = [];
-        }
-        categories[category].push(setting);
-    });
-
-    const categoryNames = {
-        'colors': t`Theme Color Settings`,
-        'background': t`Background Settings`,
-        'chat': t`Chat Interface`,
-        'visualNovel': t`Visual Novel Mode`,
-        'general': t`General Settings`,
-        'features': t`Advanced Settings`
-    };
-
-    Object.keys(categories).forEach(category => {
-        const categoryContainer = document.createElement('div');
-        categoryContainer.classList.add('theme-setting-category');
-
-        const titleContainer = document.createElement('div');
-        titleContainer.classList.add('theme-category-header');
-        titleContainer.style.cursor = 'pointer';
-        titleContainer.style.display = 'flex';
-        titleContainer.style.alignItems = 'center';
-        titleContainer.style.marginBottom = '5px';
-        titleContainer.style.padding = '5px 0';
-        titleContainer.style.borderBottom = '1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent)';
-
-        const toggleIcon = document.createElement('i');
-        toggleIcon.classList.add('fa', 'fa-chevron-down');
-        toggleIcon.style.marginRight = '8px';
-        toggleIcon.style.transition = 'transform 0.3s';
-        toggleIcon.style.transform = 'rotate(-90deg)';
-
-        const categoryTitle = document.createElement('h4');
-        categoryTitle.textContent = categoryNames[category] || category;
-        categoryTitle.style.margin = '0';
-
-        titleContainer.appendChild(toggleIcon);
-        titleContainer.appendChild(categoryTitle);
-        categoryContainer.appendChild(titleContainer);
-
-        const contentContainer = document.createElement('div');
-        contentContainer.classList.add('theme-category-content');
-        contentContainer.style.transition = 'max-height 0.3s ease-out, opacity 0.2s ease-out';
-        contentContainer.style.overflow = 'hidden';
-        contentContainer.style.maxHeight = '0px';
-        contentContainer.style.opacity = '0';
-        contentContainer.style.padding = '5px';
-
-        categories[category].forEach(setting => {
-            const settingContainer = document.createElement('div');
-            settingContainer.classList.add('theme-setting-item');
-
-            createSettingItem(settingContainer, setting, settings);
-            contentContainer.appendChild(settingContainer);
-        });
-
-        let isCollapsed = true;
-        titleContainer.addEventListener('click', () => {
-            if (isCollapsed) {
-                const scrollHeight = contentContainer.scrollHeight;
-                contentContainer.style.maxHeight = scrollHeight + 'px';
-                contentContainer.style.opacity = '1';
-                toggleIcon.style.transform = 'rotate(0deg)';
-            } else {
-                contentContainer.style.maxHeight = '0px';
-                contentContainer.style.opacity = '0';
-                toggleIcon.style.transform = 'rotate(-90deg)';
-            }
-            isCollapsed = !isCollapsed;
-        });
-
-        categoryContainer.appendChild(contentContainer);
-        container.appendChild(categoryContainer);
-    });
-
-    addModernCompactStyles();
+    const customStyle = document.getElementById('custom-style');
+    if (customStyle && customStyle.parentNode === document.head) {
+        document.head.insertBefore(linkElement, customStyle);
+    } else {
+        document.head.appendChild(linkElement);
+    }
 }
 
 export function createSettingItem(container, setting, settings) {
@@ -117,7 +79,7 @@ export function createSettingItem(container, setting, settings) {
 
     if (setting.type !== 'checkbox') {
         const label = document.createElement('label');
-        label.textContent = setting.displayText;
+        label.textContent = getSettingDisplayText(setting);
         settingContainer.appendChild(label);
 
         if (setting.description) {
@@ -143,8 +105,12 @@ export function createSettingItem(container, setting, settings) {
 
 function createColorPicker(container, setting, settings) {
     const context = SillyTavern.getContext();
-    const { varId, default: defaultValue } = setting;
-    const currentValue = settings[varId] || defaultValue;
+    const t = factoryConfig.t;
+    const { varId } = setting;
+    const defaultValue = getSettingDefault(setting);
+    const currentValue = settings[varId] ?? defaultValue;
+    const initialHex = rgbaToHex(currentValue) || '#ffffff';
+    const initialAlphaPercent = Math.round(getAlphaFromRgba(currentValue) * 100);
 
     const colorPickerContainer = document.createElement('div');
     colorPickerContainer.classList.add('theme-color-picker');
@@ -170,8 +136,7 @@ function createColorPicker(container, setting, settings) {
     const textInput = document.createElement('input');
     textInput.id = `cts-${varId}-text`;
     textInput.type = 'text';
-    const initialHexValue = rgbaToHex(currentValue);
-    textInput.value = initialHexValue || currentValue;
+    textInput.value = rgbaToHex(currentValue) || currentValue;
     textInput.classList.add('color-input-text');
     textInput.style.flex = '1';
     textInput.style.minWidth = '80px';
@@ -185,7 +150,7 @@ function createColorPicker(container, setting, settings) {
     const colorInput = document.createElement('input');
     colorInput.id = `cts-${varId}-color`;
     colorInput.type = 'color';
-    colorInput.value = rgbaToHex(currentValue) || '#ffffff';
+    colorInput.value = initialHex;
     colorInput.style.width = '1px';
     colorInput.style.height = '1px';
     colorInput.style.opacity = '0';
@@ -212,95 +177,89 @@ function createColorPicker(container, setting, settings) {
 
     const alphaSlider = document.createElement('input');
     alphaSlider.id = `cts-${varId}-alpha`;
+    alphaSlider.classList.add('moonlit-alpha-slider');
     alphaSlider.type = 'range';
     alphaSlider.min = '0';
     alphaSlider.max = '100';
     alphaSlider.step = '1';
-    alphaSlider.value = Math.round(getAlphaFromRgba(currentValue) * 100);
+    alphaSlider.value = String(initialAlphaPercent);
     alphaSlider.style.flex = '1';
     alphaSlider.style.height = '5px';
     alphaSlider.style.backgroundColor = 'rgba(0, 0, 0, 0.3)';
     alphaSlider.style.borderRadius = '2px';
     alphaSlider.style.appearance = 'none';
     alphaSlider.style.outline = 'none';
+    alphaSlider.style.setProperty('--thumb-color', initialHex);
 
     const alphaValue = document.createElement('span');
     alphaValue.id = `cts-${varId}-alpha-value`;
-    alphaValue.textContent = Math.round(getAlphaFromRgba(currentValue) * 100);
+    alphaValue.textContent = String(initialAlphaPercent);
     alphaValue.style.minWidth = '28px';
     alphaValue.style.textAlign = 'right';
 
-    const styleElem = document.createElement('style');
-    styleElem.id = `color-slider-style-${varId}`;
-    document.head.appendChild(styleElem);
+    function updateColorAndAlpha({ syncTextInput = false, explicitRgba = null } = {}) {
+        const hexColor = rgbaToHex(colorInput.value) || '#ffffff';
+        const clampedPercent = Math.min(100, Math.max(0, Math.round(Number(alphaSlider.value))));
+        const alpha = clampedPercent / 100;
+        const rgbaColor = explicitRgba || hexToRgba(hexColor, alpha);
+
+        colorInput.value = hexColor;
+        colorPreview.style.background = rgbaColor;
+        alphaSlider.value = String(clampedPercent);
+        alphaValue.textContent = String(clampedPercent);
+        alphaSlider.style.setProperty('--thumb-color', hexColor);
+
+        if (syncTextInput) {
+            textInput.value = hexColor;
+        }
+
+        settings[varId] = rgbaColor;
+        if (settings.enabled !== false) {
+            factoryConfig.applyThemeSetting(varId, rgbaColor);
+        }
+        saveExtensionSettings(context);
+    }
+
+    function restoreTextInput() {
+        const previousValue = settings[varId] ?? defaultValue;
+        textInput.value = rgbaToHex(previousValue) || previousValue;
+    }
 
     textInput.addEventListener('input', () => {
-        const hexValue = textInput.value;
-        if (/^#[0-9A-Fa-f]{6}$/.test(hexValue)) {
-            const rgbaColor = hexToRgba(hexValue, alphaSlider.value / 100);
+        const rawText = textInput.value.trim();
+        if (/^#[0-9A-Fa-f]{6}$/.test(rawText)) {
+            const normalizedHex = rawText.toLowerCase();
+            const rgbaColor = hexToRgba(normalizedHex, Number(alphaSlider.value) / 100);
             colorPreview.style.background = rgbaColor;
-            colorInput.value = hexValue;
+            colorInput.value = normalizedHex;
+            alphaSlider.style.setProperty('--thumb-color', normalizedHex);
         }
     });
 
     textInput.addEventListener('change', () => {
-        const inputValue = textInput.value.trim();
-        if (/^#[0-9A-Fa-f]{6}$/.test(inputValue)) {
-            colorInput.value = inputValue;
-            updateColor();
-        } else if (/^rgba?\([^)]*\)$/.test(inputValue)) {
-            try {
-                const rgbaValue = inputValue.replace(/\s+/g, '');
-                const tempElement = document.createElement('div');
-                tempElement.style.color = rgbaValue;
-                if (tempElement.style.color) {
-                    const rgbaColor = getComputedStyle(tempElement).color;
-                    colorPreview.style.background = rgbaColor;
-                    const hexColor = rgbaToHex(rgbaColor);
-                    if (hexColor) {
-                        colorInput.value = hexColor;
-                        const [, , , a] = rgbaColor.match(/rgba?\((\d+),(\d+),(\d+)(?:,([\d.]+))?\)/) || [];
-                        const alpha = a ? parseFloat(a) : 1;
-                        alphaSlider.value = Math.round(alpha * 100);
-                        alphaValue.textContent = Math.round(alpha * 100);
-                        updateSliderThumbColor(hexColor);
-                        settings[varId] = rgbaColor;
-                        applyThemeSettingFn(varId, rgbaColor);
-                        saveExtensionSettings(context);
-                    }
-                }
-            } catch {
-                const previousHex = rgbaToHex(settings[varId]);
-                textInput.value = previousHex || settings[varId] || defaultValue;
-            }
+        const rawText = textInput.value.trim();
+        const parsed = parseColorInput(rawText);
+        if (!parsed) {
+            restoreTextInput();
+            return;
+        }
+
+        const isOpaqueHexOnly = /^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(rawText);
+        colorInput.value = parsed.hex;
+
+        if (isOpaqueHexOnly) {
+            updateColorAndAlpha({ syncTextInput: true });
         } else {
-            try {
-                const rgbaValue = inputValue.replace(/\s+/g, '');
-                const tempElement = document.createElement('div');
-                tempElement.style.color = rgbaValue;
-                if (tempElement.style.color) {
-                    const rgbaColor = getComputedStyle(tempElement).color;
-                    colorPreview.style.background = rgbaColor;
-                    const hexColor = rgbaToHex(rgbaColor);
-                    if (hexColor) {
-                        colorInput.value = hexColor;
-                        const [, , , a] = rgbaColor.match(/rgba?\((\d+),(\d+),(\d+)(?:,([\d.]+))?\)/) || [];
-                        const alpha = a ? parseFloat(a) : 1;
-                        alphaSlider.value = Math.round(alpha * 100);
-                        alphaValue.textContent = Math.round(alpha * 100);
-                        updateSliderThumbColor(hexColor);
-                        settings[varId] = rgbaColor;
-                        applyThemeSettingFn(varId, rgbaColor);
-                        saveExtensionSettings(context);
-                    }
-                } else {
-                    const previousHex = rgbaToHex(settings[varId]);
-                    textInput.value = previousHex || settings[varId] || defaultValue;
-                }
-            } catch {
-                const previousHex = rgbaToHex(settings[varId]);
-                textInput.value = previousHex || settings[varId] || defaultValue;
-            }
+            const alphaPercent = Math.round(parsed.alpha * 100);
+            alphaSlider.value = String(alphaPercent);
+            updateColorAndAlpha({ syncTextInput: true, explicitRgba: parsed.rgba });
+        }
+    });
+
+    textInput.addEventListener('focusout', () => {
+        const rawText = textInput.value.trim();
+        if (!parseColorInput(rawText)) {
+            restoreTextInput();
         }
     });
 
@@ -309,97 +268,21 @@ function createColorPicker(container, setting, settings) {
     });
 
     colorInput.addEventListener('input', () => {
-        updateColorAndAlpha();
-        alphaSlider.dispatchEvent(new Event('input'));
+        updateColorAndAlpha({ syncTextInput: true });
     });
 
     alphaSlider.addEventListener('input', () => {
-        alphaValue.textContent = alphaSlider.value;
-        const hexColor = colorInput.value;
-        updateSliderThumbColor(hexColor);
-        updateColorAndAlpha();
+        updateColorAndAlpha({ syncTextInput: false });
     });
 
     alphaSlider.addEventListener('change', () => {
-        const hexColor = colorInput.value;
-        updateSliderThumbColor(hexColor);
-        updateColorAndAlpha();
-    });
-
-    textInput.addEventListener('focusout', () => {
-        const inputValue = textInput.value.trim();
-        if (!/^#[0-9A-Fa-f]{6}$/.test(inputValue)) {
-            const previousHex = rgbaToHex(settings[varId]);
-            textInput.value = previousHex || settings[varId] || defaultValue;
+        const hexColor = rgbaToHex(colorInput.value) || '#ffffff';
+        const alpha = Math.min(100, Math.max(0, Math.round(Number(alphaSlider.value)))) / 100;
+        const nextRgba = hexToRgba(hexColor, alpha);
+        if (settings[varId] !== nextRgba) {
+            updateColorAndAlpha({ syncTextInput: false });
         }
     });
-
-    function updateSliderThumbColor(hexColor) {
-        const newThumbStyle = `
-            #${alphaSlider.id}::-webkit-slider-thumb {
-                appearance: none;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                background: ${hexColor};
-                border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-                cursor: pointer;
-            }
-            #${alphaSlider.id}::-moz-range-thumb {
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                background: ${hexColor};
-                border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-                cursor: pointer;
-            }
-        `;
-
-        styleElem.textContent = newThumbStyle;
-    }
-
-    function updateColor() {
-        const hexColor = colorInput.value;
-        const alpha = alphaSlider.value / 100;
-
-        const r = parseInt(hexColor.slice(1, 3), 16);
-        const g = parseInt(hexColor.slice(3, 5), 16);
-        const b = parseInt(hexColor.slice(5, 7), 16);
-
-        const rgbaColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-
-        colorPreview.style.background = rgbaColor;
-        updateSliderThumbColor(hexColor);
-        textInput.value = hexColor;
-
-        settings[varId] = rgbaColor;
-        applyThemeSettingFn(varId, rgbaColor);
-        saveExtensionSettings(context);
-
-        document.dispatchEvent(new CustomEvent('colorChanged', {
-            detail: { varId, value: rgbaColor, hexColor }
-        }));
-    }
-
-    function updateColorAndAlpha() {
-        const hexColor = colorInput.value;
-        const alpha = alphaSlider.value / 100;
-
-        const r = parseInt(hexColor.slice(1, 3), 16);
-        const g = parseInt(hexColor.slice(3, 5), 16);
-        const b = parseInt(hexColor.slice(5, 7), 16);
-
-        const rgbaColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-
-        colorPreview.style.background = rgbaColor;
-        updateSliderThumbColor(hexColor);
-
-        settings[varId] = rgbaColor;
-        applyThemeSettingFn(varId, rgbaColor);
-        saveExtensionSettings(context);
-    }
 
     alphaRow.appendChild(alphaSlider);
     alphaRow.appendChild(alphaValue);
@@ -412,16 +295,13 @@ function createColorPicker(container, setting, settings) {
     colorPickerContainer.appendChild(colorInput);
 
     container.appendChild(colorPickerContainer);
-
-    setTimeout(() => {
-        const hexColor = rgbaToHex(currentValue) || '#ffffff';
-        updateSliderThumbColor(hexColor);
-    }, 10);
 }
 
 function createSlider(container, setting, settings) {
     const context = SillyTavern.getContext();
-    const { varId, default: defaultValue, min, max, step } = setting;
+    const { varId, min, max, step } = setting;
+    const defaultValue = getSettingDefault(setting);
+    const initialValue = settings[varId] ?? defaultValue;
 
     const sliderContainer = document.createElement('div');
     sliderContainer.style.display = 'flex';
@@ -435,7 +315,7 @@ function createSlider(container, setting, settings) {
     slider.min = min;
     slider.max = max;
     slider.step = step;
-    slider.value = settings[varId] || defaultValue;
+    slider.value = initialValue;
     slider.classList.add('moonlit-neo-range-input');
     slider.style.flex = '1';
 
@@ -445,21 +325,25 @@ function createSlider(container, setting, settings) {
     numberInput.min = min;
     numberInput.max = max;
     numberInput.step = step;
-    numberInput.value = settings[varId] || defaultValue;
+    numberInput.value = initialValue;
     numberInput.classList.add('moonlit-neo-range-input');
     numberInput.style.width = '60px';
 
     slider.addEventListener('input', () => {
         numberInput.value = slider.value;
         settings[varId] = slider.value;
-        applyThemeSettingFn(varId, slider.value);
+        if (settings.enabled !== false) {
+            factoryConfig.applyThemeSetting(varId, slider.value);
+        }
         saveExtensionSettings(context);
     });
 
     numberInput.addEventListener('change', () => {
         slider.value = numberInput.value;
         settings[varId] = numberInput.value;
-        applyThemeSettingFn(varId, numberInput.value);
+        if (settings.enabled !== false) {
+            factoryConfig.applyThemeSetting(varId, numberInput.value);
+        }
         saveExtensionSettings(context);
     });
 
@@ -470,23 +354,27 @@ function createSlider(container, setting, settings) {
 
 function createSelect(container, setting, settings) {
     const context = SillyTavern.getContext();
-    const { varId, default: defaultValue, options } = setting;
+    const { varId, options } = setting;
+    const defaultValue = getSettingDefault(setting);
+    const initialValue = settings[varId] ?? defaultValue;
 
     const select = document.createElement('select');
     select.id = `cts-${varId}`;
     select.classList.add('widthNatural', 'flex1', 'margin0', 'moonlit-select');
 
-    options.forEach(option => {
+    (options || []).forEach((option) => {
         const optionElement = document.createElement('option');
         optionElement.value = option.value;
         optionElement.textContent = option.label;
-        optionElement.selected = (settings[varId] || defaultValue) === option.value;
+        optionElement.selected = initialValue === option.value;
         select.appendChild(optionElement);
     });
 
     select.addEventListener('change', () => {
         settings[varId] = select.value;
-        applyThemeSettingFn(varId, select.value);
+        if (settings.enabled !== false) {
+            factoryConfig.applyThemeSetting(varId, select.value);
+        }
         saveExtensionSettings(context);
     });
 
@@ -495,17 +383,20 @@ function createSelect(container, setting, settings) {
 
 function createTextInput(container, setting, settings) {
     const context = SillyTavern.getContext();
-    const { varId, default: defaultValue } = setting;
+    const { varId } = setting;
+    const defaultValue = getSettingDefault(setting);
 
     const input = document.createElement('input');
     input.id = `cts-${varId}`;
     input.type = 'text';
-    input.value = settings[varId] || defaultValue;
+    input.value = settings[varId] ?? defaultValue ?? '';
     input.classList.add('text_pole', 'wide100p', 'widthNatural', 'flex1', 'margin0', 'moonlit-input');
 
     input.addEventListener('change', () => {
         settings[varId] = input.value;
-        applyThemeSettingFn(varId, input.value);
+        if (settings.enabled !== false) {
+            factoryConfig.applyThemeSetting(varId, input.value);
+        }
         saveExtensionSettings(context);
     });
 
@@ -514,32 +405,57 @@ function createTextInput(container, setting, settings) {
 
 function createTextareaInput(container, setting, settings) {
     const context = SillyTavern.getContext();
-    const { varId, default: defaultValue } = setting;
+    const { varId } = setting;
+    const defaultValue = getSettingDefault(setting);
 
     const textarea = document.createElement('textarea');
     textarea.id = `cts-${varId}`;
     textarea.classList.add('text_pole', 'margin0', 'margin-r5', 'textarea_compact', 'monospace');
     textarea.rows = 10;
     textarea.spellcheck = false;
-    textarea.value = (settings[varId] ?? defaultValue) || '';
+    textarea.value = settings[varId] ?? defaultValue ?? '';
 
-    const apply = () => {
+    let debounceTimer = null;
+
+    const applyNow = () => {
+        if (debounceTimer !== null) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+
         settings[varId] = textarea.value;
-        if (varId === 'rawCustomCss') {
-            applyRawCustomCssFn(settings[varId]);
+        if (settings.enabled !== false) {
+            if (varId === 'rawCustomCss') {
+                factoryConfig.applyRawCustomCss(settings[varId]);
+            } else {
+                factoryConfig.applyThemeSetting(varId, settings[varId]);
+            }
         }
         saveExtensionSettings(context);
     };
 
-    textarea.addEventListener('change', apply);
-    textarea.addEventListener('input', apply);
+    textarea.addEventListener('input', () => {
+        settings[varId] = textarea.value;
+        if (debounceTimer !== null) {
+            clearTimeout(debounceTimer);
+        }
+        debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            applyNow();
+        }, RAW_CSS_DEBOUNCE_MS);
+    });
+
+    textarea.addEventListener('change', applyNow);
+    textarea.addEventListener('blur', applyNow);
 
     container.appendChild(textarea);
 }
 
 function createCheckbox(container, setting, settings) {
     const context = SillyTavern.getContext();
-    const { varId, default: defaultValue, displayText, cssBlock, cssFile, description } = setting;
+    const { varId, description } = setting;
+    const defaultValue = getSettingDefault(setting);
+    const displayText = getSettingDisplayText(setting);
 
     const checkboxContainer = document.createElement('div');
     checkboxContainer.classList.add('checkbox-container');
@@ -560,63 +476,16 @@ function createCheckbox(container, setting, settings) {
     const checkbox = document.createElement('input');
     checkbox.id = `cts-checkbox-${varId}`;
     checkbox.type = 'checkbox';
-    checkbox.checked = settings[varId] === true;
+    checkbox.checked = (settings[varId] ?? defaultValue) === true;
     checkbox.style.marginLeft = 'auto';
-
-    let styleElement = document.getElementById(`css-block-${varId}`);
-    if (!styleElement) {
-        styleElement = document.createElement('style');
-        styleElement.id = `css-block-${varId}`;
-        document.head.appendChild(styleElement);
-    }
-
-    function updateInlineCssBlock(enabled) {
-        if (!settings.enabled) {
-            styleElement.textContent = '';
-            return;
-        }
-
-        if (styleElement && cssBlock) {
-            styleElement.textContent = enabled ? cssBlock : '';
-        }
-    }
-
-    async function loadExternalCss(enabled) {
-        if (!settings.enabled || !enabled || !cssFile) {
-            if (styleElement) {
-                styleElement.textContent = '';
-            }
-            return;
-        }
-
-        try {
-            const cssFilePath = `${EXTENSION_FOLDER_PATH}/css/${cssFile}`;
-            const response = await fetch(cssFilePath);
-            if (response.ok) {
-                const cssText = await response.text();
-                if (styleElement) {
-                    styleElement.textContent = cssText;
-                }
-            }
-        } catch {
-            // Silently ignore CSS loading errors
-        }
-    }
-
-    async function applyCss(enabled) {
-        if (cssFile) {
-            await loadExternalCss(enabled);
-        } else if (cssBlock) {
-            updateInlineCssBlock(enabled);
-        }
-    }
-
-    void applyCss(checkbox.checked);
 
     checkbox.addEventListener('change', () => {
         settings[varId] = checkbox.checked;
-        void applyCss(checkbox.checked);
-        applyThemeSettingFn(varId, checkbox.checked ? 'true' : 'false');
+        const effectiveEnabled = settings.enabled !== false && checkbox.checked;
+        factoryConfig.applyCheckboxCssBlock(setting, effectiveEnabled);
+        if (settings.enabled !== false) {
+            factoryConfig.applyThemeSetting(varId, checkbox.checked);
+        }
         saveExtensionSettings(context);
     });
 
@@ -639,11 +508,12 @@ function createCheckbox(container, setting, settings) {
 
 export function updateSettingsUI() {
     const context = SillyTavern.getContext();
-    const settings = getExtensionSettings(context);
+    const settings = getCurrentSettings(context);
+    if (!settings) return;
 
-    themeCustomSettings.forEach(setting => {
+    getSettingsDefinitions().forEach((setting) => {
         const { varId, type } = setting;
-        const value = settings[varId];
+        const value = settings[varId] !== undefined ? settings[varId] : getSettingDefault(setting);
 
         switch (type) {
             case 'color':
@@ -658,61 +528,63 @@ export function updateSettingsUI() {
             case 'text':
                 updateTextInputUI(varId, value);
                 break;
+            case 'textarea':
+                updateTextareaUI(varId, value);
+                break;
             case 'checkbox':
                 updateCheckboxUI(varId, value);
+                break;
+            default:
                 break;
         }
     });
 }
 
 export function updateColorPickerUI(varId, value) {
+    const normalizedValue = value ?? '';
+    const hexColor = rgbaToHex(normalizedValue);
+
     const colorPreview = document.querySelector(`#cts-${varId}-preview`);
     if (colorPreview) {
-        colorPreview.style.background = value;
+        colorPreview.style.background = normalizedValue;
     }
 
     const colorPicker = document.querySelector(`#cts-${varId}-color`);
-    if (colorPicker) {
-        if (typeof colorPicker.setColor === 'function') {
-            colorPicker.setColor(value);
-        } else {
-            colorPicker.setAttribute('color', value);
-        }
+    if (colorPicker && hexColor) {
+        colorPicker.value = hexColor;
     }
 
     const textInput = document.querySelector(`#cts-${varId}-text`);
     if (textInput) {
-        const hexValue = rgbaToHex(value);
-        textInput.value = hexValue || value;
+        textInput.value = hexColor || normalizedValue;
     }
 
     const alphaSlider = document.querySelector(`#cts-${varId}-alpha`);
     const alphaValue = document.querySelector(`#cts-${varId}-alpha-value`);
 
     if (alphaSlider && alphaValue) {
-        const alpha = getAlphaFromRgba(value);
+        const alpha = getAlphaFromRgba(normalizedValue);
         const alphaPercent = Math.round(alpha * 100);
-        alphaSlider.value = alphaPercent;
-        alphaValue.textContent = alphaPercent;
+        alphaSlider.value = String(alphaPercent);
+        alphaValue.textContent = String(alphaPercent);
 
-        const hexColor = rgbaToHex(value);
         if (hexColor) {
-            setTimeout(() => {
-                updateColorSliderThumb(varId, hexColor);
-            }, 10);
+            alphaSlider.style.setProperty('--thumb-color', hexColor);
         }
     }
 }
 
 function updateSliderUI(varId, value) {
+    const normalizedValue = value ?? '';
+
     const slider = document.querySelector(`#cts-slider-${varId}`);
     if (slider) {
-        slider.value = value;
+        slider.value = normalizedValue;
     }
 
     const numberInput = document.querySelector(`#cts-number-${varId}`);
     if (numberInput) {
-        numberInput.value = value;
+        numberInput.value = normalizedValue;
     }
 }
 
@@ -720,26 +592,36 @@ export function updateSelectUI(varId, value) {
     const select = document.querySelector(`#cts-${varId}`);
     if (!select) return;
 
-    const settingConfig = themeCustomSettings.find(s => s.varId === varId);
-    if (!settingConfig || !settingConfig.options) return;
+    const settingConfig = getSettingsDefinitions().find((s) => s.varId === varId);
+    if (settingConfig && Array.isArray(settingConfig.options)) {
+        const needsRebuild = select.options.length !== settingConfig.options.length
+            || settingConfig.options.some((option, idx) => select.options[idx]?.value !== String(option.value));
 
-    select.innerHTML = '';
+        if (needsRebuild) {
+            select.innerHTML = '';
+            settingConfig.options.forEach((option) => {
+                const optionElement = document.createElement('option');
+                optionElement.value = option.value;
+                optionElement.textContent = option.label;
+                select.appendChild(optionElement);
+            });
+        }
+    }
 
-    settingConfig.options.forEach(option => {
-        const optionElement = document.createElement('option');
-        optionElement.value = option.value;
-        optionElement.textContent = option.label;
-        optionElement.selected = value === option.value;
-        select.appendChild(optionElement);
-    });
-
-    select.value = value;
+    select.value = value ?? '';
 }
 
 export function updateTextInputUI(varId, value) {
     const input = document.querySelector(`#cts-${varId}`);
     if (input) {
-        input.value = value;
+        input.value = value ?? '';
+    }
+}
+
+export function updateTextareaUI(varId, value) {
+    const textarea = document.querySelector(`#cts-${varId}`);
+    if (textarea) {
+        textarea.value = value ?? '';
     }
 }
 
@@ -748,52 +630,4 @@ export function updateCheckboxUI(varId, value) {
     if (checkbox) {
         checkbox.checked = value === true;
     }
-}
-
-function updateColorSliderThumb(varId, hexColor) {
-    const alphaSlider = document.querySelector(`#cts-${varId}-alpha`);
-    if (!alphaSlider) return;
-
-    let styleElement = document.getElementById(`thumb-style-${varId}`);
-    if (!styleElement) {
-        styleElement = document.createElement('style');
-        styleElement.id = `thumb-style-${varId}`;
-        document.head.appendChild(styleElement);
-    }
-
-    const newThumbStyle = `
-        #cts-${varId}-alpha::-webkit-slider-thumb {
-            appearance: none;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: ${hexColor};
-            border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-            cursor: pointer;
-        }
-        #cts-${varId}-alpha::-moz-range-thumb {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: ${hexColor};
-            border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-            cursor: pointer;
-        }
-    `;
-
-    styleElement.textContent = newThumbStyle;
-}
-
-document.addEventListener('colorChanged', (event) => {
-    const { varId, hexColor } = event.detail;
-    updateColorSliderThumb(varId, hexColor);
-});
-
-function hexToRgba(hex, alpha) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

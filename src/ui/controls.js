@@ -1,10 +1,31 @@
 import { configurePopout, togglePopout, isPopoutVisible } from './popout.js';
 
+const CONTROLS_STYLE_ID = 'moonlit-controls-style';
+const HEADER_FIX_STYLE_ID = 'moonlit-header-fix-style';
+const MESSAGE_ACTION_SELECTOR = '.extraMesButtonsHint, .mes_edit, .mes_edit_buttons';
+const INTERACTIVE_OR_DETAIL_SELECTOR = [
+    'a',
+    'button',
+    'input',
+    'textarea',
+    'select',
+    'summary',
+    'label',
+    '.mes_buttons',
+    '.extraMesButtons',
+    '.mes_edit_buttons',
+    '.mes_reasoning_header',
+    '.ch_name',
+    '.mesIDDisplay',
+    '.mes_timer',
+    '.tokenCounterDisplay',
+    '.mes_reasoning_details',
+    '.extraMesButtonsHint',
+    '.mes_edit',
+].join(', ');
+
 let currentSettingsKey = '';
 let translateTag = null;
-let sidebarStylesInjected = false;
-let drawerHeaderFixRegistered = false;
-let messageDetailsInitialized = false;
 let messageClickHandlersInitialized = false;
 
 /**
@@ -29,33 +50,46 @@ export function initControls(options = {}) {
     initializeSidebarButton();
     addSettingsPopoutButton();
     registerDrawerHeaderFix();
-    ensureMessageDetailsSystem();
     ensureMessageClickHandlers();
 }
 
 export { togglePopout as toggleSettingsPopout } from './popout.js';
 
-function initializeSidebarButton() {
-    if ($('#moonlit_sidebar_button').length === 0) {
-        const $button = $(`
-            <div id="moonlit_sidebar_button" class="fa-solid fa-moon" title="Moonlit Echoes"></div>
-        `);
+function insertStyleElement(styleElement) {
+    const customStyle = document.getElementById('custom-style');
+    if (customStyle && customStyle.parentNode === document.head) {
+        document.head.insertBefore(styleElement, customStyle);
+    } else {
+        document.head.appendChild(styleElement);
+    }
+}
 
-        $('#sidebar-buttons').append($button);
+function initializeSidebarButton() {
+    const $sidebarButtons = $('#sidebar-buttons');
+    if ($sidebarButtons.length > 0 && $('#moonlit_sidebar_button').length === 0) {
+        const buttonEl = document.createElement('div');
+        buttonEl.id = 'moonlit_sidebar_button';
+        buttonEl.className = 'fa-solid fa-moon';
+        buttonEl.title = 'Moonlit Echoes';
+        const $button = $(buttonEl);
+
+        $sidebarButtons.append($button);
 
         $button.on('click', () => {
             togglePopout();
         });
     }
 
-    if (!sidebarStylesInjected) {
-        const buttonStyles = `
+    if (!document.getElementById(CONTROLS_STYLE_ID)) {
+        const styleElement = document.createElement('style');
+        styleElement.id = CONTROLS_STYLE_ID;
+        styleElement.textContent = `
             .moonlit-tip-container {
                 margin: 10px 0;
                 border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
                 border-radius: 5px;
                 overflow: hidden;
-                font-size: 0.9em !important;
+                font-size: 0.9em;
             }
 
             .moonlit-tip-header {
@@ -76,55 +110,51 @@ function initializeSidebarButton() {
                 border-radius: 8px;
                 margin-bottom: 5px;
                 color: var(--SmartThemeBodyColor);
-                transition: all 0.3s ease;
+                transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease, transform 0.3s ease;
                 font-size: 16px;
             }
 
             #moonlit_sidebar_button:hover {
-                background-color: var(--SmartThemeButtonHoverColor);
+                background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, var(--SmartThemeBlurTintColor));
                 transform: scale(1.05);
             }
 
             #moonlit_sidebar_button.active {
-                background-color: var(--customThemeColor, var(--SmartThemeButtonActiveColor));
-                color: var(--SmartThemeButtonActiveTextColor);
+                background-color: var(--customThemeColor);
+                color: var(--SmartThemeBodyColor);
             }
 
             #moonlit_echoes_popout {
                 top: var(--topBarBlockSize);
                 max-width: 100dvw;
-                max-height: calc(100dvh - var(--topBarBlockSize));
+                max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize));
                 overflow: hidden;
                 border-radius: 0;
-                z-index: 10000;
+                z-index: 4050;
                 padding: 0;
                 padding-bottom: 15px;
                 border: 0;
-                border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-
-                @media screen and (max-width: 1000px) {
-                    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
-                }
+                border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
             }
 
             #moonlit_echoes_content_container {
                 padding: 0 15px;
                 overflow: auto;
-                max-height: calc(100dvh - var(--topBarBlockSize) - 65px);
+                max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize) - 65px);
+            }
 
-                .moonlit-tab-buttons {
-                    position: sticky;
-                    top: 0;
-                    backdrop-filter: blur(var(--SmartThemeBlurStrength));
-                    background-color: var(--SmartThemeBlurTintColor);
-                    z-index: 100;
-                }
+            #moonlit_echoes_content_container .moonlit-tab-buttons {
+                position: sticky;
+                top: 0;
+                -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
+                backdrop-filter: blur(var(--SmartThemeBlurStrength));
+                background-color: var(--SmartThemeBlurTintColor);
+                z-index: 100;
+            }
 
-                .inline-drawer-content {
-                    @media screen and (max-width: 1000px) {
-                        padding: 0px !important;
-                    }
-                }
+            body.no-blur #moonlit_echoes_content_container .moonlit-tab-buttons {
+                -webkit-backdrop-filter: none;
+                backdrop-filter: none;
             }
 
             #moonlit_echoes_popout .panelControlBar {
@@ -141,10 +171,29 @@ function initializeSidebarButton() {
                 cursor: pointer;
                 margin-bottom: 5px;
             }
+
+            @media screen and (max-width: 1000px) {
+                #moonlit_echoes_popout {
+                    max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize));
+                }
+
+                #moonlit_echoes_content_container .inline-drawer-content {
+                    padding: 0;
+                }
+            }
+
+            body.reduced-motion #moonlit_sidebar_button {
+                transition: none;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                #moonlit_sidebar_button {
+                    transition: none;
+                }
+            }
         `;
 
-        $('head').append(`<style>${buttonStyles}</style>`);
-        sidebarStylesInjected = true;
+        insertStyleElement(styleElement);
     }
 
     updateSidebarButtonState();
@@ -160,10 +209,13 @@ function addSettingsPopoutButton() {
     const translate = getTranslate();
     const titleText = translate`Pop out settings to a floating window`;
 
-    const $button = $(`
-        <i id="moonlit_settings_popout_button" class="fa-solid fa-window-restore menu_button margin0 interactable"
-        tabindex="0" title="${titleText}"></i>
-    `);
+    const buttonEl = document.createElement('i');
+    buttonEl.id = 'moonlit_settings_popout_button';
+    buttonEl.className = 'fa-solid fa-window-restore menu_button margin0 interactable';
+    buttonEl.tabIndex = 0;
+    buttonEl.title = titleText;
+    buttonEl.setAttribute('data-i18n', '[title]Pop out settings to a floating window');
+    const $button = $(buttonEl);
 
     const $title = $header.find('b');
 
@@ -187,8 +239,16 @@ function addSettingsPopoutButton() {
     });
 
     $button.on('click', (event) => {
-        togglePopout();
         event.stopPropagation();
+        togglePopout();
+    });
+
+    $button.on('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            togglePopout();
+        }
     });
 
     $header.css({
@@ -199,7 +259,7 @@ function addSettingsPopoutButton() {
 }
 
 function registerDrawerHeaderFix() {
-    if (drawerHeaderFixRegistered || !currentSettingsKey) return;
+    if (!currentSettingsKey) return;
 
     const applyFix = () => fixDrawerHeaderLayout(currentSettingsKey);
 
@@ -208,141 +268,88 @@ function registerDrawerHeaderFix() {
     } else {
         applyFix();
     }
-
-    drawerHeaderFixRegistered = true;
 }
 
 function fixDrawerHeaderLayout(settingsKey) {
-    if (document.getElementById('moonlit-header-fix-style')) return;
+    if (document.getElementById(HEADER_FIX_STYLE_ID)) return;
 
     const styleElement = document.createElement('style');
-    styleElement.id = 'moonlit-header-fix-style';
+    styleElement.id = HEADER_FIX_STYLE_ID;
     styleElement.textContent = `
         #${settingsKey}-drawer .inline-drawer-header {
-            display: flex !important;
-            align-items: center !important;
-            justify-content: space-between !important;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
         }
 
         #${settingsKey}-drawer .inline-drawer-header b {
-            flex: 0 1 auto !important;
-            white-space: nowrap !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-            margin-right: 10px !important;
+            flex: 0 1 auto;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-right: 10px;
         }
 
         #moonlit_settings_popout_button {
-            margin-left: 5px !important;
-            margin-right: auto !important;
+            margin-left: 5px;
+            margin-right: auto;
         }
 
-        .title-container {
-            display: flex !important;
-            align-items: center !important;
-            flex: 1 !important;
-            min-width: 0 !important;
+        #${settingsKey}-drawer .title-container,
+        #moonlit_echoes_popout .title-container {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            min-width: 0;
         }
 
         #${settingsKey}-drawer .inline-drawer-icon {
-            margin-left: auto !important;
+            margin-left: auto;
         }
     `;
 
-    document.head.appendChild(styleElement);
-}
-
-function ensureMessageDetailsSystem() {
-    if (messageDetailsInitialized) return;
-    messageDetailsInitialized = true;
-
-    const init = () => {
-        initMessageDetailsSystem();
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init, { once: true });
-    } else {
-        init();
-    }
+    insertStyleElement(styleElement);
 }
 
 function ensureMessageClickHandlers() {
     if (messageClickHandlersInitialized) return;
-    initMessageClickHandlers();
+    document.addEventListener('click', onDocumentClickForMessageToggles);
     messageClickHandlersInitialized = true;
 }
 
-function initMessageDetailsSystem() {
-    const messageElements = document.querySelectorAll('.mes');
-
-    messageElements.forEach((message) => {
-        message.addEventListener('click', function onMessageClick(event) {
-            const isClickInsideDetails =
-                event.target.closest('.ch_name') ||
-                event.target.closest('.mesIDDisplay') ||
-                event.target.closest('.mes_timer') ||
-                event.target.closest('.tokenCounterDisplay') ||
-                event.target.closest('.mes_reasoning_details');
-
-            if (!isClickInsideDetails) {
-                this.classList.toggle('show-details');
-
-                if (this.classList.contains('show-details')) {
-                    messageElements.forEach((otherMessage) => {
-                        if (otherMessage !== this) {
-                            otherMessage.classList.remove('show-details');
-                        }
-                    });
-                }
-            }
-        });
-
-        message.addEventListener('dblclick', function onMessageDoubleClick(event) {
-            event.preventDefault();
-            this.classList.remove('show-details');
-        });
-    });
-
-    document.addEventListener('click', onDocumentClickForMessageDetails);
-}
-
-function initMessageClickHandlers() {
-    document.addEventListener('click', onDocumentClickForMessageToggles);
-}
-
-function onDocumentClickForMessageDetails(event) {
-    if (!event.target.closest('.mes')) {
-        document.querySelectorAll('.mes.show-details').forEach((message) => {
-            message.classList.remove('show-details');
-        });
+function getCurrentSettings() {
+    if (!currentSettingsKey || typeof SillyTavern === 'undefined') {
+        return null;
     }
+
+    const context = SillyTavern.getContext?.();
+    return context?.extensionSettings?.[currentSettingsKey] || null;
 }
 
 function onDocumentClickForMessageToggles(event) {
-    const messageElement = event.target.closest('.mes');
+    const settings = getCurrentSettings();
+    if (!settings?.enabled || !settings?.enableMessageDetails) {
+        return;
+    }
+
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    if (!target) {
+        return;
+    }
+
+    const messageElement = target.closest('.mes');
 
     if (messageElement) {
-        const isClickInsideDetails =
-            event.target.closest('.mesIDDisplay') ||
-            event.target.closest('.mes_timer') ||
-            event.target.closest('.tokenCounterDisplay');
-
-        const isMessageActionButton =
-            event.target.closest('.extraMesButtonsHint') ||
-            event.target.closest('.mes_edit') ||
-            event.target.closest('.mes_edit_buttons');
-
-        if (event.target.tagName === 'A' || event.target.tagName === 'BUTTON' || isMessageActionButton) {
-            if (isMessageActionButton) {
-                messageElement.classList.add('active-message');
-            }
+        if (target.closest(MESSAGE_ACTION_SELECTOR)) {
+            messageElement.classList.add('active-message');
             return;
         }
 
-        if (!isClickInsideDetails) {
-            messageElement.classList.toggle('active-message');
+        if (target.closest(INTERACTIVE_OR_DETAIL_SELECTOR)) {
+            return;
         }
+
+        messageElement.classList.toggle('active-message');
     } else {
         document.querySelectorAll('.mes.active-message').forEach((activeMessage) => {
             activeMessage.classList.remove('active-message');

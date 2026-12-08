@@ -1,46 +1,49 @@
 import { t } from '../../../../../i18n.js';
 import { getSettings as getExtensionSettings } from './settings-service.js';
-import { getChatDisplaySelect } from './chat-controls.js';
+import { applyChatStyle } from './chat-controls.js';
+
+let slashCommandsRegistered = false;
 
 /**
- * Initialize slash commands - only when theme is enabled.
- * Register various chat style slash commands for Moonlit Echoes Theme.
+ * Initialize slash commands once when the theme is enabled.
+ * All 8 commands work even while TauriTavern has `#user-settings-block-content`
+ * (and `#chat_display`) parked/detached from the DOM.
  */
 export function initializeSlashCommands() {
-    const context = SillyTavern.getContext();
+    if (slashCommandsRegistered) {
+        return;
+    }
+
+    const context = SillyTavern?.getContext?.();
     const settings = getExtensionSettings(context);
 
     if (!settings?.enabled) {
         return;
     }
 
-    const { SlashCommandParser, SlashCommand } = context;
+    const { SlashCommandParser, SlashCommand } = context || {};
+    if (
+        !SlashCommandParser ||
+        typeof SlashCommandParser.addCommandObject !== 'function' ||
+        !SlashCommand ||
+        typeof SlashCommand.fromProps !== 'function'
+    ) {
+        return;
+    }
 
     function switchChatStyle(styleName, styleValue) {
         try {
-            const chatDisplaySelect = getChatDisplaySelect();
-            if (!chatDisplaySelect) {
-                return t`Chat display selector not found.`;
+            const currentContext = SillyTavern?.getContext?.();
+            const currentSettings = getExtensionSettings(currentContext);
+            if (!currentSettings?.enabled) {
+                return t`Moonlit Echoes Theme is currently disabled.`;
             }
 
-            chatDisplaySelect.value = styleValue;
-
-            document.body.classList.remove(
-                'flatchat',
-                'bubblechat',
-                'documentstyle',
-                'echostyle',
-                'whisperstyle',
-                'hushstyle',
-                'ripplestyle',
-                'tidestyle',
-            );
-
-            document.body.classList.add(styleName);
-
-            window.updateAvatars?.();
-
-            localStorage.setItem('savedChatStyle', styleValue);
+            applyChatStyle(styleValue, {
+                persist: true,
+                syncSelect: true,
+                contextOverride: currentContext,
+            });
 
             return t`Chat style switched to ${styleName}`;
         } catch (error) {
@@ -103,4 +106,6 @@ export function initializeSlashCommands() {
         callback: () => switchChatStyle('documentstyle', '2'),
         helpString: t`Switch to Document chat style by Moonlit Echoes Theme`,
     }));
+
+    slashCommandsRegistered = true;
 }

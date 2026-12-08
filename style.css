@@ -9,11 +9,6 @@
    - - - - - - - - - - - - - - - - - */
 
 
-body {
-    --interactable-outline-color: transparent;
-    --interactable-outline-color-faint: transparent;
-}
-
 .welcomePanel {
     padding-top: 15px;
 }
@@ -22,37 +17,77 @@ body {
 /* CUSTOM STYLES 自定義樣式
 - - - - - - - - - - - - - - - - - */
 
-/* --- Custom Colors 自定義顏色 --- */
+/* --- Custom Colors & Default Fallbacks 自定義顏色與預設值 --- */
 
 :root {
+    /* Moonlit default fallbacks matching src/config/theme-settings.js (prevents initial-paint IACVT) */
+    --customThemeColor: rgba(81, 160, 222, 1);
+    --customThemeColor2: rgba(250, 198, 121, 1);
+    --customBgColor1: rgba(255, 255, 255, 0.1);
+    --customBgColor2: rgba(255, 255, 255, 0.05);
+    --customTopBarColor: rgba(23, 23, 23, 0.7);
+    --Drawer-iconColor: rgba(255, 255, 255, 0.8);
+    --sheldBackgroundColor: rgba(0, 0, 0, 0.2);
+    --customScrollbarColor: rgba(255, 255, 255, 0.5);
+    --custom-ChatAvatar: 40px;
+    --mesParagraphSpacingTop: 0.4em;
+    --mesParagraphSpacingBottom: 0.6em;
+    --charNameFontSize: inherit;
+    --userNameFontSize: inherit;
+    --messageTextFontSize: 15px;
+    --messageLineHeight: calc(var(--mainFontSize) + .5rem);
+    --messageTextLetterSpacing: inherit;
+    --customlastInContext: 1px solid var(--customThemeColor);
+    --customCSS-bg-blur: 3;
+    --customCSS-bg-opacity: 1;
+    --sheldBlurStrength: 5;
+    --mobileSheldBlurStrength: 0;
+    --customCSS-ChatGradientBlur: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 2%, rgba(0, 0, 0, 1) 98%, rgba(0, 0, 0, 0) 100%);
+    --messageDetailsAnimationDuration: 0.8s;
+    --favoriteSymbol: "♥︎";
+    --VN-sheld-height: 40dvh;
+    --VN-expression-holder: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 90%, rgba(0, 0, 0, 0) 100%);
+    --custom-EchoAvatarWidth: 25%;
+    --custom-EchoAvatarHeight: 300px;
+    --custom-EchoAvatarMobileWidth: 25%;
+    --custom-EchoAvatarMobileHeight: 250px;
+    --customWhisperAvatarWidth: 50%;
+    --customWhisperAvatarAlign: center;
+    --customRippleAvatarWidth: 180px;
+    --customRippleAvatarMobileWidth: 100px;
+    --mobileQRsBarHeight: 2;
+    --formSheldHeight: var(--bottomFormBlockSize, 42px);
+
+    /* Derived Theme Variables 衍生主題變數 */
     --custom-avatar: calc(var(--avatar-base-width) * 0.8);
     --customThemeMenuColor: var(--SmartThemeChatTintColor);
-    --active: var(--customThemeColor);
-    --SmartThemeCheckboxTickColor: var(--SmartThemeBlurTintColor);
     --customMesPadding: 1em;
     --customRippleAvatarRatio: 1.5;
 
-    /* Secondary Colors 次要顏色 */
+    /* Secondary Colors 次要顏色 (preserve host --warning, --golden, --active, --black*, --SmartThemeCheckboxTickColor) */
     --fullred: rgb(229, 57, 53);
-    --crimson70a: rgb(229, 57, 53);
-    --black30a: color-mix(in srgb, var(--SmartThemeBlurTintColor) 30%, transparent);
-    --black50a: color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent);
-    --black70a: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent);
+    --crimson70a: rgba(229, 57, 53, 0.75);
     --cobalt30a: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-    --okGreen70a: rgb(156, 204, 101, 0.8);
-    --warning: var(--customThemeColor);
-    --golden: var(--customThemeColor);
+    --okGreen70a: rgba(156, 204, 101, 0.8);
 
     --customThemeColor-25: color-mix(in srgb, var(--customThemeColor) 25%, transparent);
 
-    /* !!! Important: Do Not Modify 不要修改 !!! */
-    --topBarBlockSize: calc(var(--topBarIconSize) + var(--topBarBlockPadding) - 1px);
+    /* Layout Helpers 佈局輔助變數 */
     --bottomInputAreaHeight: 115px;
     --custom-echo-avatar: calc(var(--custom-ChatAvatar, 40px) + 8px);
+
+    /* Standard Scrollbar Defaults 標準捲軸預設 */
+    scrollbar-width: thin;
+    scrollbar-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5)) transparent;
+}
+
+/* Guard --topBarBlockSize so TauriTavern iOS 27.1+ Native Drawer Bar keeps 0px */
+:root:not([data-tt-drawer-bar]) {
+    --topBarBlockSize: calc(var(--topBarIconSize) + var(--topBarBlockPadding) - 1px);
 }
 @media screen and (max-width: 1000px) {
-    :root {
-        --topBarBlockSize: calc(var(--topBarIconSize) + var(--topBarBlockPadding) + 5px) !important;
+    :root:not([data-tt-drawer-bar]) {
+        --topBarBlockSize: calc(var(--topBarIconSize) + var(--topBarBlockPadding) + 5px);
     }
 }
 
@@ -71,9 +106,9 @@ body {
     color: var(--okGreen70a);
 }
 
-/* Remove Black Shadow 消除黑色陰影 */
-button:focus,
-a:focus {
+/* Remove Black Shadow 消除黑色陰影 (preserve :focus-visible keyboard outlines) */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
     outline: none;
 }
 html * {
@@ -81,10 +116,32 @@ html * {
 }
 .custom-drawer-icon,
 .inline-drawer-icon,
-.right_menu_button,
-input[type='checkbox'] {
+.right_menu_button {
     filter: none;
     box-shadow: none !important;
+}
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) input[type='checkbox']:where(:not(.tt-codemirror-editor *)) {
+    filter: none;
+    box-shadow: none;
 }
 .mes_button, .extraMesButtons > div {
     filter: drop-shadow(0px 0px 2px var(--SmartThemeBlurTintColor));
@@ -95,13 +152,6 @@ input[type='checkbox'] {
 #options, #extensionsMenu, .popup .popper-modal, .list-group {
     box-shadow: 0 0 15px color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent);
 }
-.menu_button {
-    filter: none !important;
-    border-width: 1px !important;
-}
-.draggable {
-    filter: drop-shadow(1px 1px 2px transparent) !important;
-}
 
 /* Loading Animation 載入動畫 */
 .transparent_dialogue_popup {
@@ -110,14 +160,35 @@ input[type='checkbox'] {
 
 /* Background Effect 背景模糊 */
 #bg1, #bg_custom {
-    opacity: var(--customCSS-bg-opacity , 1);
-    filter: blur(calc(var(--customCSS-bg-blur) * 1px)) !important;
+    opacity: var(--customCSS-bg-opacity, 1);
+    filter: blur(calc(var(--customCSS-bg-blur) * 1px));
 }
 
-/* Hyperlinks 超連結 */
-a {
+/* Hyperlinks 超連結 (positively scoped to SillyTavern surfaces) */
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #options,
+    #extensionsMenu,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) a:where(:not(.tt-codemirror-editor *)) {
     color: var(--customThemeColor);
-    transition: all 0.5s ease;
+    transition: color 0.3s ease;
     font-weight: bold;
 
     &:hover {
@@ -128,12 +199,33 @@ a {
 
 /* Text Selection 選取文字 */
 ::selection {
-    background-color: color-mix(in srgb, var(--customThemeColor) 50%, transparent 50%);
-    color: #FFF;
+    background-color: color-mix(in srgb, var(--customThemeColor) 40%, transparent);
+    color: inherit;
 }
 
-/* Horizontal Divider 水平分割線 */
-hr {
+/* Horizontal Divider 水平分割線 (positively scoped to SillyTavern surfaces) */
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #options,
+    #extensionsMenu,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) hr:where(:not(.tt-codemirror-editor *)) {
     background-image: none !important;
     background-color: var(--SmartThemeBodyColor) !important;
     margin: 15px 0;
@@ -143,10 +235,10 @@ hr {
     opacity: 0.3;
 }
 
-/* --- Headings 標題樣式 --- */
+/* --- Headings 標題樣式 (positively scoped to SillyTavern surfaces) --- */
 
 /* H1 Title 一級標題 */
-h1 {
+:where(#sheld .mes_text, #sheld .mes_reasoning, #sheld .welcomePanel, #creator_notes_spoiler) h1 {
     font-size: calc(var(--mainFontSize) + 0.6rem);
     color: var(--customThemeColor);
     margin-bottom: 20px;
@@ -157,26 +249,74 @@ h1 {
     letter-spacing: 1px;
 }
 /* H2 Title 二級標題 */
-h2 {
+:where(#sheld .mes_text, #sheld .mes_reasoning, #sheld .welcomePanel, #creator_notes_spoiler) h2 {
     font-size: calc(var(--mainFontSize) + 0.5rem);
     margin: 15px 0;
     line-height: 30px;
     letter-spacing: 1px;
 }
 /* H3 Title 三級標題 */
-h3 {
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) h3:where(:not(.tt-codemirror-editor *)) {
     text-align: left;
-    margin-top: 5px !important;
-    margin-bottom: 5px !important;
+    margin-top: 5px;
+    margin-bottom: 5px;
     padding-left: 10px;
     letter-spacing: 1px;
     border: 0;
     border-left: 3.5px solid var(--customThemeColor);
 }
-.drawer-content h3 {
+:where(
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2)
+) h3 {
     white-space: nowrap;
 }
-h4 {
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) h4:where(:not(.tt-codemirror-editor *)) {
     letter-spacing: 0.8px;
     margin-top: 10px;
     font-weight: 500;
@@ -198,7 +338,7 @@ h4 {
     border-bottom: 1.25px solid var(--SmartThemeBodyColor);
     font-weight: 600;
 
-    h3 {
+    & h3 {
         margin: unset;
         padding-left: unset;
         border-left: unset;
@@ -209,8 +349,8 @@ h4 {
     font-weight: 600;
 }
 
-/* --- Lists 列表樣式 --- */
-ol, ul:has(li) {
+/* --- Lists 列表樣式 (scoped to prose surfaces, no global ul:has(li)) --- */
+:where(#sheld .mes_text, #sheld .mes_reasoning, #sheld .welcomePanel, #creator_notes_spoiler) :is(ol, ul) {
     margin-block-start: 10px;
     margin-block-end: 10px;
     margin-inline-start: 3px;
@@ -218,22 +358,39 @@ ol, ul:has(li) {
     padding-inline-start: 15px;
     unicode-bidi: isolate;
 }
-ol ::marker,
-ol ol ::marker {
+:where(#sheld .mes_text, #sheld .mes_reasoning, #sheld .welcomePanel, #creator_notes_spoiler) ol ::marker,
+:where(#sheld .mes_text, #sheld .mes_reasoning, #sheld .welcomePanel, #creator_notes_spoiler) ol ol ::marker {
     color: var(--customThemeColor);
 }
-li {
+:where(#sheld .mes_text, #sheld .mes_reasoning, #sheld .welcomePanel, #creator_notes_spoiler) li {
     padding-left: 5px;
 }
 
-/* --- Code Tags 程式碼標籤 --- */
-
-code {
+/* --- Code Tags 程式碼標籤 (inline code only; preserves pre code, tool calls & .hljs) --- */
+:where(
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) :not(pre) > code:where(:not(.hljs):not(.tt-codemirror-editor *)) {
     line-height: normal;
     background: var(--SmartThemeBlurTintColor);
     color: var(--customThemeColor);
 }
-#sheld code {
+#sheld :not(pre) > code:not(.hljs) {
     border: 0px;
     border-radius: 4px;
     letter-spacing: 0.8px;
@@ -244,24 +401,38 @@ code {
     padding: 0.2em 0.4em;
     margin: 0 3px;
 }
-.popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor code {
+#qr--modalEditor code {
     letter-spacing: normal;
     font-size: 100%;
 }
 
-/* --- Input Fields 輸入框樣式 --- */
-select:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-    outline: 0px solid var(--customThemeColor);
-}
+/* --- Input Fields 輸入框樣式 (positively scoped; preserves :focus-visible outlines) --- */
 .select2-dropdown {
     background-color: var(--SmartThemeBlurTintColor);
     border: 1px solid var(--SmartThemeBorderColor) !important;
     box-shadow: 0 0 3px var(--SmartThemeBlurTintColor);
 }
 
-select,
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) select:where(:not(.tt-codemirror-editor *)),
 #char-management-dropdown,
 #tagInput {
     padding: 5px 8px;
@@ -280,38 +451,70 @@ select,
 }
 
 /* Text Cursor 文字輸入框光標 */
-textarea {
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) textarea:where(:not(.tt-codemirror-editor *)) {
     caret-color: var(--customThemeColor);
     text-decoration-color: var(--customThemeColor);
     padding: 10px;
 
-    ::-webkit-input-method-composition {
-        text-decoration-color: var(--customThemeColor);
-    }
-
-    .composing {
+    &.composing {
         text-decoration-color: var(--customThemeColor);
     }
 }
 
 /* Chat Block 聊天選擇框 */
 .select_chat_block {
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease, border-color 0.5s ease, opacity 0.5s ease;
 }
 .select_chat_block[highlight] {
     border: 1px solid var(--customThemeColor);
     background-color: transparent;
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease, border-color 0.5s ease, opacity 0.5s ease;
 
     &:hover {
         border: 1px solid var(--customThemeColor);
-        transition: all 0.5s ease;
-        }
+    }
 }
 
-/* Radio & Checkbox 單選與多選框 */
-input[type="radio"],
-input[type="checkbox"] {
+/* Radio & Checkbox 單選與多選框 (positively scoped to SillyTavern surfaces) */
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) :is(input[type="radio"], input[type="checkbox"]):where(:not(.tt-codemirror-editor *)) {
     appearance: none;
     -webkit-appearance: none;
     background-color: transparent;
@@ -320,23 +523,42 @@ input[type="checkbox"] {
     width: 15px;
     height: 15px;
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
 
     &:checked {
         background-color: var(--customThemeColor);
-        }
+    }
 }
-input[type='checkbox'] {
-    border: none !important;
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) input[type='checkbox']:where(:not(.tt-codemirror-editor *)) {
+    border: none;
     background-color: var(--SmartThemeBodyColor);
     box-shadow: none;
     width: 16px;
-    border-radius: 100% !important;
+    border-radius: 100%;
     height: 16px;
-    transition: all 0.3s ease;
+    transition: background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
 
     &:checked {
-        background-color: var(--customThemeColor) !important;
+        background-color: var(--customThemeColor);
     }
     &::before {
         color: var(--SmartThemeCheckboxTickColor);
@@ -344,27 +566,48 @@ input[type='checkbox'] {
     }
 }
 
-/* --- Sliders 滑桿 --- */
-
-input[type="range"] {
+/* --- Sliders 滑桿 (positively scoped; excludes .moonlit-alpha-slider and CodeMirror) --- */
+:where(
+    #sheld,
+    #left-nav-panel,
+    #rm_api_block,
+    #AdvancedFormatting:not([data-tt-assistant="assistant"]),
+    #WorldInfo,
+    #user-settings-block,
+    #Backgrounds,
+    #PersonaManagement,
+    #right-nav-panel,
+    #character_popup,
+    #floatingPrompt,
+    #cfgConfig,
+    #logprobsViewer,
+    #completion_prompt_manager_popup,
+    #moonlit_echoes_popout,
+    #rm_extensions_block > .extensions_block > :not(#extensions_settings):not(#extensions_settings2),
+    #extensions_settings > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container),
+    #extensions_settings2 > :not(#mcp_manager_container):not(#agent_system_container):not(#skill_manager_container)
+) input[type="range"]:where(:not(.moonlit-alpha-slider):not(.tt-codemirror-editor *)) {
     -webkit-appearance: none;
     appearance: none;
     margin: 0;
     margin-top: 4px;
     padding: 0;
     width: 100%;
-    background: var(--customThemeColor) !important;
+    background: var(--customThemeColor);
     cursor: pointer;
-    outline: none;
     filter: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: inset 0 0 2px var(--customThemeColor);
 
+    &:focus:not(:focus-visible) {
+        outline: none;
+    }
+
     &::-webkit-slider-thumb {
         border: 2px solid var(--customThemeColor);
         box-shadow: 0 0 0 3px var(--customThemeColor-25), 0 2px 2px var(--customThemeColor-25) !important;
-        transition: all 0.3s ease;
+        transition: box-shadow 0.3s ease, transform 0.3s ease;
     }
 
     &:hover::-webkit-slider-thumb,
@@ -372,26 +615,35 @@ input[type="range"] {
     &:active::-webkit-slider-thumb {
         box-shadow: 0 0 0 4px var(--customThemeColor-25), 0 2px 6px var(--customThemeColor-25) !important;
     }
+
+    &::-moz-range-thumb {
+        height: 15px;
+        width: 15px;
+        border-radius: 50%;
+        background: var(--SmartThemeCheckboxTickColor);
+        border: 2px solid var(--customThemeColor);
+        box-shadow: 0 0 0 3px var(--customThemeColor-25), 0 2px 2px var(--customThemeColor-25);
+        transition: box-shadow 0.3s ease, transform 0.3s ease;
+    }
+
+    &:hover::-moz-range-thumb,
+    &:focus::-moz-range-thumb,
+    &:active::-moz-range-thumb {
+        box-shadow: 0 0 0 4px var(--customThemeColor-25), 0 2px 6px var(--customThemeColor-25);
+    }
 }
 
-/* --- Popup 彈出視窗 --- */
+/* --- Popup 彈出視窗 (host popup.css owns .popup-content overflow) --- */
 
+.popup:not(.tt-tauritavern-panel-popup):not(.tt-fullscreen-text-viewer-popup) {
+    max-height: calc(var(--doc-height, 100dvh) - 2em);
+}
 .popup {
-    max-height: calc(100dvh - 20%);
     overflow: visible;
     backface-visibility: hidden;
-    transform: translateZ(0);
     -webkit-font-smoothing: subpixel-antialiased;
     --popup-animation-speed: var(--animation-duration-slow);
-    box-shadow: 0px 0px 25px color-mix(in srgb, var(--SmartThemeShadowColor) 90%, transparent);;
-
-    &.vertical_scrolling_dialogue_popup {
-        .popup-content {
-            overflow-y: visible !important;
-            height: fit-content !important;
-            max-height: none !important;
-        }
-    }
+    box-shadow: 0px 0px 25px color-mix(in srgb, var(--SmartThemeShadowColor) 90%, transparent);
 }
 .popup-controls {
     margin-top: 10px;
@@ -400,44 +652,30 @@ input[type="range"] {
     gap: 5px;
     flex-wrap: wrap;
 }
-.popup-content {
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    -webkit-overflow-scrolling: touch;
-    margin: 10px 0;
-
-    &:not(:has(.img_enlarged_container)) {
-        .popup-body {
-            max-height: 95dvh;
-        }
-    }
-}
 #shadow_popup,
 .popup[open]::backdrop {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
     background-color: var(--black70a);
 }
 @media screen and (max-width: 1000px) {
-    .large_dialogue_popup {
+    .large_dialogue_popup:not(.tt-tauritavern-panel-popup):not(.tt-fullscreen-text-viewer-popup) {
         top: 0px;
         left: 0px;
         box-sizing: border-box;
-        max-width: 100vw !important;
-        max-height: 100vh !important;
-        height: 100vh !important;
-        padding: 0px 10px;
+        max-width: 100dvw !important;
+        max-height: var(--doc-height, 100dvh) !important;
+        height: var(--doc-height, 100dvh) !important;
         display: flex;
         justify-content: center;
         align-items: center;
-        padding: 1.5em 0.5em !important;
-        border: 0 !important;
-        border-radius: 0 !important;
+        padding: 1.5em 0.5em;
+        border: 0;
+        border-radius: 0;
     }
 
-    body.safari .popup .popup-body {
-        max-height: 90vh;
-        max-height: 95dvh;
+    body.safari .popup:not(.tt-tauritavern-panel-popup):not(.tt-fullscreen-text-viewer-popup) .popup-body {
+        max-height: calc(var(--doc-height, 100dvh) * 0.95);
     }
 }
 
@@ -446,7 +684,7 @@ input[type="range"] {
         border-bottom: unset;
         padding-bottom: unset;
 
-        h3 {
+        & h3 {
             margin: unset;
             padding-left: 10px !important;
             border-left: 3.5px solid var(--customThemeColor) !important;
@@ -466,7 +704,7 @@ input[type="range"] {
     padding: 10px;
     border-radius: 10px;
     font-weight: 500;
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease, border-color 0.5s ease, color 0.5s ease;
     background: var(--customBgColor2);
     border: 1px solid var(--SmartThemeBorderColor);
     letter-spacing: 0.6px;
@@ -479,7 +717,7 @@ input[type="range"] {
 
 /* Expand Icon 展開圖標 */
 .inline-drawer-icon {
-    font-size: calc(var(--mainFontSize)* 1.1);
+    font-size: calc(var(--mainFontSize) * 1.1);
 }
 
 /* Expand Content 展開內容 */
@@ -505,15 +743,6 @@ input[type="range"] {
 
 /* --- Menu Buttons 選單按鈕 --- */
 
-.menu_button {
-    min-width: 30px;
-    min-height: 30px;
-}
-.popup-controls {
-    .menu_button {
-        box-shadow: 0 0 5px color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-    }
-}
 .paginationjs-nav {
     letter-spacing: 1px;
 }
@@ -526,7 +755,7 @@ input[type="range"] {
 .paginationjs-pages ul li a {
     padding: 3px 10px;
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent) !important;
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease, opacity 0.5s ease, color 0.5s ease;
 
     &:hover {
         background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
@@ -534,19 +763,19 @@ input[type="range"] {
     }
 }
 
-/* Base Button 基礎按鈕 */
-.menu_button {
+/* Base Button 基礎按鈕 (no !important on background-color so .popup-button-ok, .ttas-primary-button, .red_button, .active work) */
+.menu_button:where(:not(.popup-button-ok):not(.red_button):not(.redWarningBG):not(.ttas-primary-button)) {
+    filter: none;
+    border-width: 1px;
+    min-width: 30px;
+    min-height: 30px;
     white-space: nowrap;
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent) !important;
-    transition: all 0.5s ease;
-
-    &:hover {
-        background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-    }
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
 }
-.menu_button:not(.disabled):hover,
-.menu_button:not(.disabled).active {
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+.menu_button:not(.disabled):not([disabled]):where(:not(.popup-button-ok):not(.red_button):not(.redWarningBG):not(.ttas-primary-button):not(.ttas-danger-button):not(.ttas-root *)):hover,
+.menu_button:not(.disabled):not([disabled]):where(:not(.popup-button-ok):not(.red_button):not(.redWarningBG):not(.ttas-primary-button):not(.ttas-danger-button):not(.ttas-root *)).active {
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
 }
 .popup-controls {
     .menu_button {
@@ -554,16 +783,17 @@ input[type="range"] {
         padding: 8px 16px;
         margin: 5px;
         background-color: var(--SmartThemeBlurTintColor);
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
         border-radius: 8px;
         color: var(--SmartThemeBodyColor);
         cursor: pointer;
         font-size: 14px;
         letter-spacing: 0.8px;
-        transition: all 0.5s ease;
+        box-shadow: 0 0 5px color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
+        transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
 
         &:hover {
-            border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+            border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 35%, transparent);
         }
     }
 }
@@ -578,18 +808,17 @@ input[type="range"] {
 .menu_button.popup-button-ok,
 #dialogue_popup_ok {
     min-width: fit-content;
-    color: #fff;
+    color: var(--SmartThemeBodyColor);
     letter-spacing: 0.8px;
     background-color: var(--customBgColor1);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
     padding: 5px 20px;
     border-radius: 8px;
-    transition: all 0.5s ease;
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
 
-&:hover {
-        background-color: color-mix(in srgb, var(--customThemeColor) 50%, transparent) !important;
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent) !important;
-        transition: all 0.5s ease;
+    &:hover {
+        background-color: color-mix(in srgb, var(--customThemeColor) 50%, transparent);
+        border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
     }
 }
 
@@ -599,10 +828,10 @@ input[type="range"] {
     min-width: fit-content;
     color: var(--SmartThemeBodyColor);
     letter-spacing: 0.8px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
     padding: 5px 20px;
     border-radius: 8px;
-    transition: all 0.5s ease;
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
 
     &:hover {
         background-color: var(--white30a);
@@ -613,12 +842,11 @@ input[type="range"] {
 
 #dialogue_del_mes .menu_button {
     padding: 8px 16px;
-    border-radius: 0.8px;
     color: var(--SmartThemeBodyColor);
     font-weight: 500;
     font-size: 14px;
     letter-spacing: 1px;
-    transition: all 0.5s ease;
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
     border-radius: 8px;
 }
 
@@ -627,7 +855,6 @@ input[type="range"] {
 /* General Scrollbar 通用捲軸 */
 ::-webkit-scrollbar {
     width: 0.5rem;
-    scrollbar-gutter: stable;
 }
 ::-webkit-scrollbar-track {
     cursor: default;
@@ -646,29 +873,25 @@ input[type="range"] {
     overflow-y: auto !important;
 }
 ::-webkit-scrollbar-thumb:vertical {
-    background-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
+    background-color: color-mix(in srgb, var(--customScrollbarColor, rgba(255, 255, 255, 0.5)) 60%, transparent);
     background-clip: content-box;
     border: 2px solid transparent;
     min-height: 40px;
-    opacity: 0.6;
-    transition: all 0.3s ease;
 }
 ::-webkit-scrollbar-thumb:vertical:hover {
-    opacity: 0.8;
+    background-color: color-mix(in srgb, var(--customScrollbarColor, rgba(255, 255, 255, 0.5)) 85%, transparent);
 }
 body.movingUI ::-webkit-scrollbar-thumb:vertical {
     border-top: 20px solid transparent;
 }
 ::-webkit-scrollbar-thumb:horizontal {
-    background-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
+    background-color: color-mix(in srgb, var(--customScrollbarColor, rgba(255, 255, 255, 0.5)) 60%, transparent);
     background-clip: content-box;
     border: 2px solid transparent;
     min-width: 40px;
-    opacity: 0.6;
-    transition: all 0.3s ease;
 }
 ::-webkit-scrollbar-thumb:horizontal:hover {
-    opacity: 0.8;
+    background-color: color-mix(in srgb, var(--customScrollbarColor, rgba(255, 255, 255, 0.5)) 85%, transparent);
 }
 ::-webkit-scrollbar-corner {
     background-color: transparent;
@@ -685,10 +908,11 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 #top-bar {
     height: var(--topBarBlockSize);
     background-color: var(--customTopBarColor) !important;
-    width:  auto;
+    width: auto;
     border-radius: 0px !important;
     box-shadow: 0 1px 15px 0 var(--SmartThemeShadowColor);
     backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
     box-sizing: border-box;
 }
 
@@ -701,24 +925,22 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     z-index: 3005;
     position: relative;
     box-sizing: border-box;
-    transition: all 0.8s ease;
-    width:  auto;
+    transition: height 0.3s ease, background-color 0.5s ease, border-color 0.5s ease;
+    width: auto;
     border-bottom: 1.25px solid color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
-    box-sizing: border-box;
     max-height: var(--topBarBlockSize); /* 設置最大高度，防止超出 */
 }
 
 /* --- Basic Menu 基礎內容選單 --- */
 
-/* Menu Icon 選單圖示 */
+/* Menu Icon 選單圖示 (keep natural glyph height so [data-tt-assistant-activity]::after stays aligned) */
 .drawer-icon {
     position: relative;
     object-fit: contain;
     font-size: calc(var(--mainFontSize) * 1.45);
     color: var(--Drawer-iconColor) !important;
-    z-index: 9000 !important;
     display: inline-flex;
-    height: 100%;
+    align-items: center;
 }
 .drawer-icon.openIcon {
     color: var(--Drawer-iconColor) !important;
@@ -747,13 +969,12 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 }
 
 /* Menu Content 選單內容 */
-.drawer-content {
+.drawer-content:not([data-tt-assistant="assistant"]) {
     padding: 1em;
     overflow-y: scroll;
     border-radius: 0;
     background-color: var(--SmartThemeBlurTintColor);
     box-shadow: none;
-    z-index: 1000 !important;
 
     @media screen and (max-width: 1000px) {
         top: calc(var(--topBarBlockSize));
@@ -766,10 +987,10 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 .fillLeft,
 .fillRight,
 #left-nav-panel,
-#right-nav-panel  {
+#right-nav-panel {
     top: calc(var(--topBarBlockSize)) !important;
     width: calc((100dvw - var(--sheldWidth)) / 2);
-    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
+    max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize));
 }
 
 #left-nav-panel,
@@ -796,14 +1017,14 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     box-shadow: none;
 }
 
-@media only screen and (min-device-width: 1366px) and (max-device-width: 1366px) and (orientation: landscape) and (-webkit-min-device-pixel-ratio: 2) {
-    .drawer-content {
-        top: 0 !important;
+@media only screen and (min-width: 1001px) and (max-width: 1366px) and (orientation: landscape) and (hover: none) and (pointer: coarse) {
+    .drawer-content:not([data-tt-assistant="assistant"]) {
+        top: var(--topBarBlockSize);
     }
     .fillLeft,
-    .fillRight  {
-        width: 100dvw !important;
-        min-width: 100dvw !important;
+    .fillRight {
+        width: 100dvw;
+        min-width: 100dvw;
     }
 }
 
@@ -833,17 +1054,19 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         bottom: 0;
         background: var(--sheldBackgroundColor);
         backdrop-filter: blur(calc(var(--sheldBlurStrength) * 1px));
+        -webkit-backdrop-filter: blur(calc(var(--sheldBlurStrength) * 1px));
         z-index: -1 !important;
 
         @media screen and (max-width: 1000px) {
             backdrop-filter: blur(calc(var(--mobileSheldBlurStrength) * 1px));
+            -webkit-backdrop-filter: blur(calc(var(--mobileSheldBlurStrength) * 1px));
         }
     }
 
     @media screen and (max-width: 1000px) {
         padding-bottom: 0;
 
-        #character_popup, .drawer-content {
+        #character_popup, .drawer-content:not([data-tt-assistant="assistant"]) {
             width: 100dvw !important;
             max-width: 100%;
             margin: 0 auto;
@@ -859,8 +1082,8 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 #chat {
     /* --- Core Settings 主體設定 --- */
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     background-color: transparent !important;
-    max-height: calc(100dvh - calc(var(--topBarBlockSize) + var(--bottomFormBlockSize)));
     overflow-x: hidden;
     overflow-y: scroll;
     padding: 0;
@@ -880,7 +1103,6 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     mask-repeat: no-repeat;
     -webkit-mask-repeat: no-repeat;
     border: 0 !important;
-    position: unset !important;
 
     @media screen and (max-width: 1000px) {
         padding: 0 8px !important;
@@ -909,7 +1131,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         padding: 8px;
         padding-right: calc(0.7em + 18px);
         background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-        transition: all 0.5s ease;
+        transition: background-color 0.5s ease, color 0.5s ease;
         margin-bottom: 0;
 
         &:hover {
@@ -932,8 +1154,11 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     .mes {
         border: none;
         box-shadow: none !important;
-        background-color: unset !important;
         padding: 10px 0;
+
+        &:not(.selected) {
+            background-color: unset;
+        }
 
         /* General Avatar 一般頭像 */
         .avatar {
@@ -946,7 +1171,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             max-height: calc(var(--custom-ChatAvatar, 40px) + 8px);
             border: 1px solid var(--SmartThemeBodyColor);
 
-            img {
+            & img {
                 width: var(--custom-ChatAvatar, 40px);
                 height: var(--custom-ChatAvatar, 40px);
                 max-width: var(--custom-ChatAvatar) !important;
@@ -983,11 +1208,19 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             flex-wrap: wrap;
             gap: 5px;
         }
-        .timestamp {
+        .mes_header_info .alignItemsBaseline {
+            flex-wrap: wrap;
+            column-gap: 6px;
+            row-gap: 2px;
+        }
+        .timestamp,
+        .mes_generation_info,
+        .mes_generation_ttft,
+        .mes_generation_rate,
+        .mes_generation_cache {
             font-size: calc(var(--mainFontSize) * 0.7);
             font-weight: 400;
             white-space: nowrap;
-            min-width: 100px;
         }
         .icon-svg {
             opacity: 0.5;
@@ -998,7 +1231,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             border: var(--SmartThemeBorderColor) solid 0px;
             border-radius: 15px;
             padding: var(--customMesPadding);
-            box-shadow: 3px 3px 8px 0px rgba(0,0,0,3%) !important;
+            box-shadow: 3px 3px 8px 0px rgba(0, 0, 0, 3%);
         }
         .mes_text {
             padding-right: 0 !important;
@@ -1014,15 +1247,17 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             }
         }
 
-        h3 {
-            margin-top: 15px !important;
-            margin-bottom: 10px !important;
+        & h3 {
+            margin-top: 15px;
+            margin-bottom: 10px;
         }
     }
 
     /* --- User Messages 使用者訊息 --- */
     .mes[is_user="true"] {
-        background-color: unset !important;
+        &:not(.selected) {
+            background-color: unset;
+        }
 
         .mes_block {
             background-color: var(--SmartThemeUserMesBlurTintColor) !important;
@@ -1039,10 +1274,12 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         }
 
         /* Swipe Message Button Text 滑動訊息按鈕文字 */
-        .fa-chevron-left:before {
+        .swipe_left.fa-chevron-left::before,
+        .swipe_left .fa-chevron-left::before {
             content: "‹";
         }
-        .fa-chevron-right:before {
+        .swipe_right.fa-chevron-right::before,
+        .swipe_right .fa-chevron-right::before {
             content: "›";
         }
 
@@ -1051,7 +1288,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         .swipe_right {
             opacity: 0.6;
             transform: scale(0.8);
-            transition: all 0.5s ease;
+            transition: opacity 0.5s ease, color 0.5s ease, transform 0.5s ease;
             gap: 5px;
 
             &:hover {
@@ -1084,18 +1321,18 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 /* --- Chat Message Text Styles 聊天訊息文字樣式 --- */
 .mes_text {
     /* Quoted Text 引號文字 */
-    q {
-        strong,
-        strong em {
+    & q {
+        & strong,
+        & strong em {
             color: inherit;
             font-weight: bold;
         }
     }
 
     /* Hyperlinks 超連結 */
-    a {
+    & a {
         color: var(--customThemeColor);
-        transition: all 0.8s ease;
+        transition: color 0.5s ease, border-color 0.5s ease;
         font-weight: bold;
         padding-bottom: 1.5px;
         border-bottom: 1px solid var(--customThemeColor);
@@ -1109,7 +1346,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     }
 
     /* Blockquote 引用文字 */
-    blockquote {
+    & blockquote {
         border-left: 3px solid var(--customThemeColor);
         margin: 15px 0;
         padding-left: 15px;
@@ -1117,14 +1354,14 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     }
 
     /* Ordered & Unordered Lists ol 與 ul 標籤 */
-    ol,
-    ul {
+    & ol,
+    & ul {
         margin-top: 0;
         margin-bottom: 8px;
     }
 
     /* Multi-line Code Block 多行程式碼框 */
-    pre code {
+    & pre code {
         border-radius: 10px !important;
         padding: 20px !important;
         border: 1.25px solid color-mix(in srgb, var(--customThemeColor) 80%, transparent) !important;
@@ -1146,7 +1383,7 @@ body.big-avatars #chat .mes {
         min-width: calc((var(--custom-ChatAvatar) * var(--big-avatar-width-factor)) + 8px) !important;
         min-height: calc((var(--custom-ChatAvatar) * var(--big-avatar-height-factor)) + 8px) !important;
 
-        img {
+        & img {
             width: calc(var(--custom-ChatAvatar) * var(--big-avatar-width-factor));
             height: calc(var(--custom-ChatAvatar) * var(--big-avatar-height-factor));
             min-width: calc(var(--custom-ChatAvatar) * var(--big-avatar-width-factor)) !important;
@@ -1159,7 +1396,7 @@ body.big-avatars #chat .mes[is_user="true"] {
         width: calc((var(--custom-ChatAvatar) * var(--big-avatar-width-factor)) + 8px);
         height: calc((var(--custom-ChatAvatar) * var(--big-avatar-height-factor)) + 8px);
 
-        img {
+        & img {
             width: calc(var(--custom-ChatAvatar) * var(--big-avatar-width-factor));
             height: calc(var(--custom-ChatAvatar) * var(--big-avatar-height-factor));
         }
@@ -1236,6 +1473,10 @@ body.bubblechat {
                 overflow: hidden;
                 border-radius: 5px 20px 20px 40px;
             }
+
+            .mes_block:has(.mes-code-preview) {
+                overflow-y: visible;
+            }
         }
 
         @media screen and (max-width: 1000px) {
@@ -1259,13 +1500,15 @@ body.bubblechat {
                     > .name_text {
                         order: 2;
                     }
-                    > .timestamp {
+                    > .timestamp,
+                    > .mes_generation_info {
                         order: 1;
                     }
 
                     @media screen and (max-width: 1000px) {
                         > .name_text,
-                        > .timestamp {
+                        > .timestamp,
+                        > .mes_generation_info {
                             order: 0;
                         }
 
@@ -1284,7 +1527,7 @@ body.bubblechat {
             .mes_block {
                 position: relative;
                 text-align: left;
-                border-radius: 20px 5px 40px 20px
+                border-radius: 20px 5px 40px 20px;
             }
 
             @media screen and (max-width: 1000px) {
@@ -1309,8 +1552,14 @@ body.documentstyle {
     #sheld::before {
         background: var(--customTopBarColor);
         backdrop-filter: blur(calc(var(--sheldBlurStrength) * 1px));
+        -webkit-backdrop-filter: blur(calc(var(--sheldBlurStrength) * 1px));
         opacity: 0.7;
         z-index: -1;
+
+        @media screen and (max-width: 1000px) {
+            backdrop-filter: blur(calc(var(--mobileSheldBlurStrength) * 1px));
+            -webkit-backdrop-filter: blur(calc(var(--mobileSheldBlurStrength) * 1px));
+        }
     }
 
     #chat {
@@ -1376,7 +1625,7 @@ body.echostyle #chat {
             overflow: visible;
             position: relative;
             transform: translateY(
-            calc(var(--custom-ChatAvatar) * (-1 + 0.325))
+                calc(var(--custom-ChatAvatar) * (-1 + 0.325))
             ) !important;
             background-color: unset !important;
             box-shadow: none !important;
@@ -1391,8 +1640,6 @@ body.echostyle #chat {
             overflow: hidden;
             margin-top: calc(var(--custom-ChatAvatar) * 0.35);
             border-radius: 10px;
-            backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-            -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
             box-shadow: 3px 3px 8px rgba(0, 0, 0, 3%);
         }
 
@@ -1444,22 +1691,12 @@ body.echostyle #chat {
                     top: 0;
                     left: 0;
                     width: var(--custom-EchoAvatarWidth, 25%);
-                    height: var(--custom-EchoAvatarHeight, 30px);
-                    background: var(--mes-avatar-original-url, var(--mes-avatar-url)) center no-repeat;
+                    height: var(--custom-EchoAvatarHeight, 300px);
+                    background: var(--mes-avatar-url) center no-repeat;
                     background-size: cover;
-                    background-attachment: fixed;
-                    -webkit-mask-image:
-                    linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
-                    linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
-                    mask-image:
-                    linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
-                    linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
-                    -webkit-mask-composite: destination-in;
-                    mask-composite: intersect;
+                    background-attachment: scroll;
+                    -webkit-mask-image: radial-gradient(ellipse 100% 100% at 0% 0%, #000 60%, transparent 100%);
+                    mask-image: radial-gradient(ellipse 100% 100% at 0% 0%, #000 60%, transparent 100%);
                     border-radius: 10px 0 0 10px;
                     z-index: 3;
 
@@ -1496,22 +1733,12 @@ body.echostyle #chat {
                     top: 0;
                     right: 0;
                     width: var(--custom-EchoAvatarWidth, 25%);
-                    height: var(--custom-EchoAvatarHeight, 30px);
-                    background: var(--mes-avatar-original-url, var(--mes-avatar-url)) center no-repeat;
+                    height: var(--custom-EchoAvatarHeight, 300px);
+                    background: var(--mes-avatar-url) center no-repeat;
                     background-size: cover;
-                    background-attachment: fixed;
-                    -webkit-mask-image:
-                    linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
-                    linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
-                    mask-image:
-                    linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
-                    linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                    linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
-                    -webkit-mask-composite: destination-in;
-                    mask-composite: intersect;
+                    background-attachment: scroll;
+                    -webkit-mask-image: radial-gradient(ellipse 100% 100% at 100% 0%, #000 60%, transparent 100%);
+                    mask-image: radial-gradient(ellipse 100% 100% at 100% 0%, #000 60%, transparent 100%);
                     border-radius: 0 10px 10px 0;
                     z-index: 3;
 
@@ -1541,12 +1768,13 @@ body.echostyle #chat {
         padding-top: 5px;
     }
     .mesIDDisplay {
-        background: rgba(225, 225, 225, 0.2);
+        background: var(--customBgColor1);
         padding: 0 8px;
         border-radius: 8px;
         opacity: 0.8;
     }
-    .timestamp {
+    .timestamp,
+    .mes_generation_info {
         font-size: calc(var(--mainFontSize) * 0.7);
         font-weight: 400;
         white-space: nowrap;
@@ -1625,9 +1853,9 @@ body.whisperstyle #chat {
             right: 0;
             width: var(--customWhisperAvatarWidth, 50%);
             height: 100px;
-            background: var(--mes-avatar-original-url, var(--mes-avatar-url)) var(--customWhisperAvatarAlign) no-repeat;
+            background: var(--mes-avatar-url) var(--customWhisperAvatarAlign) no-repeat;
             background-size: cover;
-            mask-image: linear-gradient(to bottom, black 60%, rgba(0, 0, 0, 0) 100%);
+            mask-image: linear-gradient(to left, black 60%, rgba(0, 0, 0, 0) 100%);
             mask-size: 100% 100%;
             mask-repeat: no-repeat;
             -webkit-mask-image: linear-gradient(to left, black 60%, rgba(0, 0, 0, 0) 100%);
@@ -1659,12 +1887,13 @@ body.whisperstyle #chat {
             &::after {
                 top: 95px;
             }
-
         }
 
         /* Whisper: User Message 低語：使用者訊息 */
         &[is_user="true"] {
-            background-color: var(--SmartThemeUserMesBlurTintColor) !important;
+            &:not(.selected) {
+                background-color: var(--SmartThemeUserMesBlurTintColor);
+            }
 
             &::after {
                 border-right: 3.5px solid var(--customThemeColor);
@@ -1672,7 +1901,9 @@ body.whisperstyle #chat {
         }
         /* Whisper: Character Message 低語：角色訊息 */
         &[is_user="false"] {
-            background-color: var(--SmartThemeBotMesBlurTintColor) !important;
+            &:not(.selected) {
+                background-color: var(--SmartThemeBotMesBlurTintColor);
+            }
 
             &::after {
                 border-right: 3.5px solid var(--SmartThemeBodyColor);
@@ -1688,7 +1919,7 @@ body.whisperstyle #chat {
         .mesAvatarWrapper,
         .mes_buttons,
         .mes_edit_buttons,
-        .mes_reasoning_details{
+        .mes_reasoning_details {
             z-index: 2;
         }
         .mes_block {
@@ -1740,7 +1971,8 @@ body.whisperstyle #chat {
         border-radius: 8px;
         opacity: 0.8;
     }
-    .timestamp {
+    .timestamp,
+    .mes_generation_info {
         font-size: calc(var(--mainFontSize) * 0.7);
         font-weight: 400;
         white-space: nowrap;
@@ -1748,7 +1980,6 @@ body.whisperstyle #chat {
     }
     .mes_reasoning_summary {
         left: calc(var(--custom-echo-avatar) + 5px + 8px);
-
     }
 
     .last_mes {
@@ -1786,7 +2017,7 @@ body.whisperstyle #chat {
     }
 
     .menu_button {
-        background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 25%, transparent);
+        background-color: color-mix(in srgb, var(--SmartThemeBlurTintColor) 25%, transparent);
     }
 }
 
@@ -1820,7 +2051,9 @@ body.hushstyle #chat {
 
         /* Soft: User Message 輕聲：使用者訊息 */
         &[is_user="true"] {
-            background-color: var(--SmartThemeUserMesBlurTintColor) !important;
+            &:not(.selected) {
+                background-color: var(--SmartThemeUserMesBlurTintColor);
+            }
 
             &::after {
                 border-right: 3.5px solid var(--customThemeColor);
@@ -1828,7 +2061,9 @@ body.hushstyle #chat {
         }
         /* Soft: Character Message 輕聲：角色訊息 */
         &[is_user="false"] {
-            background-color: var(--SmartThemeBotMesBlurTintColor) !important;
+            &:not(.selected) {
+                background-color: var(--SmartThemeBotMesBlurTintColor);
+            }
 
             &::after {
                 border-right: 3.5px solid var(--SmartThemeBodyColor);
@@ -1845,7 +2080,7 @@ body.hushstyle #chat {
         .mesAvatarWrapper,
         .mes_buttons,
         .mes_edit_buttons,
-        .mes_reasoning_details{
+        .mes_reasoning_details {
             z-index: 2;
         }
         .mes_block {
@@ -1895,7 +2130,8 @@ body.hushstyle #chat {
         border-radius: 8px;
         opacity: 0.8;
     }
-    .timestamp {
+    .timestamp,
+    .mes_generation_info {
         font-size: calc(var(--mainFontSize) * 0.7);
         font-weight: 400;
         white-space: nowrap;
@@ -1903,7 +2139,6 @@ body.hushstyle #chat {
     }
     .mes_reasoning_summary {
         left: calc(var(--custom-echo-avatar) + 5px + 8px);
-
     }
 
     .last_mes {
@@ -1943,13 +2178,16 @@ body.hushstyle #chat {
 
 body.ripplestyle #chat {
     .mes {
-        background: var(--SmartThemeBotMesBlurTintColor) !important;
         border-radius: 15px;
         padding: 0 !important;
         margin: 8px 0 !important;
 
-        &[is_user="true"] {
-            background-color: var(--SmartThemeUserMesBlurTintColor) !important;
+        &:not(.selected) {
+            background-color: var(--SmartThemeBotMesBlurTintColor);
+        }
+
+        &[is_user="true"]:not(.selected) {
+            background-color: var(--SmartThemeUserMesBlurTintColor);
         }
 
         .mesAvatarWrapper {
@@ -1966,7 +2204,7 @@ body.ripplestyle #chat {
                 align-items: center;
                 width: var(--customRippleAvatarWidth);
                 height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio));
-                min-width:var(--customRippleAvatarWidth);
+                min-width: var(--customRippleAvatarWidth);
                 min-height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio));
                 aspect-ratio: 2 / 3;
                 border: none !important;
@@ -1975,25 +2213,15 @@ body.ripplestyle #chat {
                 overflow: hidden;
                 flex: unset !important;
 
-                img {
+                & img {
                     width: var(--customRippleAvatarWidth);
                     height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio));
-                    min-width:var(--customRippleAvatarWidth);
+                    min-width: var(--customRippleAvatarWidth);
                     min-height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio));
                     border: 0 !important;
                     border-radius: 15px 0 0 0 !important;
-                    -webkit-mask-image:
-                        linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                        linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
-                        linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                        linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
-                    mask-image:
-                        linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                        linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
-                        linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
-                        linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
-                    -webkit-mask-composite: destination-in;
-                    mask-composite: intersect;
+                    -webkit-mask-image: radial-gradient(ellipse 100% 100% at 0% 0%, #000 60%, transparent 100%);
+                    mask-image: radial-gradient(ellipse 100% 100% at 0% 0%, #000 60%, transparent 100%);
                 }
             }
         }
@@ -2027,10 +2255,10 @@ body.ripplestyle #chat {
         .mes .avatar {
             width: var(--customRippleAvatarMobileWidth) !important;
             height: calc(var(--customRippleAvatarMobileWidth) * var(--customRippleAvatarRatio)) !important;
-            min-width:var(--customRippleAvatarMobileWidth) !important;
+            min-width: var(--customRippleAvatarMobileWidth) !important;
             min-height: calc(var(--customRippleAvatarMobileWidth) * var(--customRippleAvatarRatio)) !important;
 
-            img {
+            & img {
                 width: var(--customRippleAvatarMobileWidth) !important;
                 height: calc(var(--customRippleAvatarMobileWidth) * var(--customRippleAvatarRatio)) !important;
                 min-width: var(--customRippleAvatarMobileWidth) !important;
@@ -2048,13 +2276,13 @@ body.ripplestyle.big-avatars #chat .mes {
     .avatar {
         width: var(--customRippleAvatarWidth) !important;
         height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio)) !important;
-        min-width:var(--customRippleAvatarWidth) !important;
+        min-width: var(--customRippleAvatarWidth) !important;
         min-height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio)) !important;
 
-        img {
+        & img {
             width: var(--customRippleAvatarWidth) !important;
             height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio)) !important;
-            min-width:var(--customRippleAvatarWidth) !important;
+            min-width: var(--customRippleAvatarWidth) !important;
             min-height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio)) !important;
         }
     }
@@ -2063,10 +2291,10 @@ body.ripplestyle.big-avatars #chat .mes {
         .avatar {
             width: var(--customRippleAvatarMobileWidth) !important;
             height: calc(var(--customRippleAvatarMobileWidth) * var(--customRippleAvatarRatio)) !important;
-            min-width:var(--customRippleAvatarMobileWidth) !important;
+            min-width: var(--customRippleAvatarMobileWidth) !important;
             min-height: calc(var(--customRippleAvatarMobileWidth) * var(--customRippleAvatarRatio)) !important;
 
-            img {
+            & img {
                 width: var(--customRippleAvatarMobileWidth) !important;
                 height: calc(var(--customRippleAvatarMobileWidth) * var(--customRippleAvatarRatio)) !important;
                 min-width: var(--customRippleAvatarMobileWidth) !important;
@@ -2122,7 +2350,7 @@ body.tidestyle #chat {
             padding-bottom: 0 !important;
             max-width: 70%;
 
-            p {
+            & p {
                 display: block;
                 width: fit-content;
                 margin: 0;
@@ -2186,7 +2414,7 @@ body.tidestyle #chat {
                 text-align: right;
             }
 
-            p {
+            & p {
                 background: var(--SmartThemeUserMesBlurTintColor);
                 border-radius: 18px;
             }
@@ -2209,12 +2437,13 @@ body.tidestyle #chat {
         padding-top: 10px;
     }
     .mesIDDisplay {
-        background: rgba(225, 225, 225, 0.2);
+        background: var(--customBgColor1);
         padding: 0 8px;
         border-radius: 8px;
         opacity: 0.8;
     }
-    .timestamp {
+    .timestamp,
+    .mes_generation_info {
         font-size: calc(var(--mainFontSize) * 0.7);
         font-weight: 400;
         white-space: nowrap;
@@ -2223,7 +2452,6 @@ body.tidestyle #chat {
 
     .mes_reasoning_summary {
         left: calc(var(--custom-echo-avatar) + 5px + 8px);
-
     }
     .mes_reasoning_header > .icon-svg {
         display: block;
@@ -2309,7 +2537,7 @@ body.ripplestyle {
     background-color: var(--SmartThemeBlurTintColor);
     opacity: 0.6;
     margin-bottom: 5px !important;
-    transition: all 0.5s ease;
+    transition: opacity 0.5s ease, border-color 0.5s ease, background-color 0.5s ease;
 
     &:hover {
         opacity: 0.8;
@@ -2328,7 +2556,7 @@ body.ripplestyle {
             color: var(--customThemeColor);
             text-shadow: 0 0 5px color-mix(in srgb, var(--customThemeColor) 80%, transparent);
             opacity: 1;
-            transition: all 0.5s ease !important;
+            transition: color 0.5s ease, opacity 0.5s ease, text-shadow 0.5s ease;
         }
     }
 }
@@ -2349,7 +2577,7 @@ body.ripplestyle {
             opacity: 1;
         }
     }
-    body:has([data-slide-toggle="shown"]) {
+    #form_sheld:has([data-slide-toggle="shown"]) {
         #send_form {
             border-radius: 0 !important;
         }
@@ -2380,13 +2608,13 @@ body.ripplestyle {
     gap: 5px;
     font-size: calc(var(--mainFontSize));
     padding: 5px 10px;
-    transition: all 0.8s ease;
+    transition: padding 0.3s ease, gap 0.3s ease;
     left: 0;
 
     #options_button {
         font-size: calc(var(--mainFontSize));
-        width: calc(var(--mainFontSize)* 0.9) !important;
-        height: calc(var(--mainFontSize)* 0.9) !important;
+        width: calc(var(--mainFontSize) * 0.9) !important;
+        height: calc(var(--mainFontSize) * 0.9) !important;
     }
 }
 #leftSendForm {
@@ -2420,14 +2648,15 @@ body.ripplestyle {
     #form_sheld * {
         box-sizing: border-box !important;
     }
-}
-@supports (-webkit-overflow-scrolling: touch) {
-    #form_sheld {
-        width: 100% !important;
-        min-width: 100% !important;
-        max-width: 100% !important;
-        left: 0 !important;
-        right: 0 !important;
+
+    @supports (-webkit-overflow-scrolling: touch) {
+        #form_sheld {
+            width: 100% !important;
+            min-width: 100% !important;
+            max-width: 100% !important;
+            left: 0 !important;
+            right: 0 !important;
+        }
     }
 }
 
@@ -2437,7 +2666,7 @@ body.ripplestyle {
 #floatingPrompt,
 #cfgConfig {
     top: var(--topBarBlockSize);
-    max-height: calc(100dvh - var(--topBarBlockSize));
+    max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize));
     padding-top: 30px;
     padding-left: 1em;
     padding-right: 1em;
@@ -2454,10 +2683,10 @@ body.ripplestyle {
 .options-content {
     font-size: calc(var(--mainFontSize) * 1);
 
-    a {
+    & a {
         font-weight: 500;
     }
-    hr {
+    & hr {
         margin: 5px 0;
     }
 }
@@ -2483,6 +2712,7 @@ body.ripplestyle {
 }
 .zoomed_avatar {
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     background-color: transparent !important;
 }
 
@@ -2504,7 +2734,7 @@ body.waifuMode {
     #expression-holder {
         .zoomed_avatar,
         .panelControlBar {
-        padding-top: 50px !important;
+            padding-top: 50px !important;
         }
     }
 
@@ -2562,7 +2792,7 @@ body.waifuMode {
     margin: 5px 0;
 }
 #completion_prompt_manager {
-    ul#completion_prompt_manager_list {
+    & ul#completion_prompt_manager_list {
         border: 0;
         background: none;
     }
@@ -2617,7 +2847,7 @@ body.waifuMode {
     .completion_prompt_manager_prompt:not(.completion_prompt_manager_prompt_disabled) {
         background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
         border-radius: 10px;
-        transition: background 0.5s ease;
+        transition: background-color 0.5s ease;
         margin-bottom: 5px !important;
 
         &:hover {
@@ -2635,7 +2865,7 @@ body.waifuMode {
     AI 連線設定
 - - - - - - - - - - - - - - - - - */
 #rm_api_block {
-    h4 {
+    & h4 {
         margin-top: 15px;
         margin-bottom: 5px;
         letter-spacing: 0.8px;
@@ -2649,12 +2879,12 @@ body.waifuMode {
         margin-bottom: 20px;
     }
 
-    input[type='checkbox'] {
+    & input[type='checkbox'] {
         margin-left: unset;
     }
 
-    select#main_api,
-    select#chat_completion_source {
+    & select#main_api,
+    & select#chat_completion_source {
         margin-top: 5px;
     }
 }
@@ -2687,7 +2917,7 @@ body.waifuMode {
         border-radius: 10px !important;
         font-weight: 500;
         background: var(--customBgColor1);
-        transition: all 0.5s ease;
+        transition: background-color 0.5s ease, border-color 0.5s ease, color 0.5s ease;
         border: 0px solid var(--SmartThemeBodyColor);
         min-height: 44px;
 
@@ -2700,7 +2930,7 @@ body.waifuMode {
         margin: 5px 0;
         padding: 5px;
 
-        li {
+        & li {
             margin-bottom: unset;
         }
     }
@@ -2729,7 +2959,7 @@ body.waifuMode {
     padding: 5px;
     margin: 10px 0;
     background: var(--customBgColor2);
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease, border-color 0.5s ease, filter 0.3s ease;
 
     &:hover {
         filter: brightness(1.25);
@@ -2747,8 +2977,9 @@ body.waifuMode {
 
     @media screen and (max-width: 1000px) {
         overflow-y: auto;
-        background: transparent !important;
-        min-width: 700px;
+        min-width: 0;
+        width: 100%;
+        box-sizing: border-box;
         padding: 0 15px;
     }
 }
@@ -2762,7 +2993,7 @@ body.waifuMode {
         background-color: transparent;
         white-space: break-spaces;
         word-break: break-all;
-        transition: all 0.5s ease;
+        transition: color 0.5s ease, background-color 0.5s ease;
 
         &:hover {
             background-color: transparent;
@@ -2773,13 +3004,11 @@ body.waifuMode {
 .select2-container {
     .select2-selection--multiple,
     .select2-selection--single {
+        border-radius: 10px;
+
         .select2-selection__choice {
             background-color: var(--SmartThemeBlurTintColor);
         }
-    }
-    &.select2-selection--multiple,
-    &.select2-selection--single {
-        border-radius: 10px;
     }
 }
 
@@ -2791,7 +3020,7 @@ span.select2.select2-container {
         background-color: var(--customThemeColor);
         white-space: break-spaces;
         word-break: break-all;
-        transition: all 0.5s ease;
+        transition: color 0.5s ease, background-color 0.5s ease;
 
         &:hover {
             color: var(--customThemeColor);
@@ -2807,7 +3036,7 @@ span.select2.select2-container {
 
 /* User Settings Title 使用者設定標題 */
 #user-settings-block {
-    h4 {
+    & h4 {
         margin: 15px 0;
         padding: 0;
         min-height: 33px;
@@ -2823,11 +3052,11 @@ span.select2.select2-container {
     }
 
     @media screen and (max-width: 1000px) {
-        div[name="userSettingsRowOne"] {
+        & div[name="userSettingsRowOne"] {
             display: flex;
             flex-wrap: wrap;
         }
-        div[name="userSettingsRowOne"] > div:first-child {
+        & div[name="userSettingsRowOne"] > div:first-child {
             flex: 0 0 100%;
         }
 
@@ -2848,7 +3077,7 @@ span.select2.select2-container {
     gap: 15px !important;
 }
 #customCSS {
-    max-height: 25dvh;
+    max-height: calc(var(--doc-height, 100dvh) * 0.25);
 }
 
 /* Expand & Collapse Options 展開＆收合選項 */
@@ -2857,7 +3086,7 @@ span.select2.select2-container {
     background: var(--customBgColor1);
     padding: 5px 10px !important;
     margin-top: 8px;
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease, border-color 0.5s ease, filter 0.3s ease;
     letter-spacing: 0.6px;
 
     &:hover {
@@ -2879,8 +3108,8 @@ span.select2.select2-container {
     padding: 5px 10px;
     font-style: italic;
     box-sizing: border-box;
-    color: #FFF;
-    text-shadow: 0 0px 5px var(--SmartThemeBlurTintColor) !important;
+    color: var(--SmartThemeBodyColor);
+    text-shadow: 0 0px 5px var(--SmartThemeBlurTintColor);
 }
 #Backgrounds h3.wide100p.textAlignCenter {
     border: 0;
@@ -2905,7 +3134,7 @@ span.select2.select2-container {
     background-repeat: no-repeat;
     background-position: center;
     border-radius: 15px;
-    transition: all 0.5s ease;
+    transition: border-color 0.5s ease, box-shadow 0.5s ease, opacity 0.5s ease;
     box-sizing: border-box;
     border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
 
@@ -2935,7 +3164,7 @@ span.select2.select2-container {
 #extensionsMenu {
     > .extension_container {
         > div {
-            transition: all 0.5s ease;
+            transition: color 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
 
             &:hover {
                 color: var(--SmartThemeBodyColor);
@@ -2944,7 +3173,7 @@ span.select2.select2-container {
         }
     }
     > div:not(.extension_container) {
-        transition: all 0.5s ease;
+        transition: color 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
         &:hover {
             color: var(--customThemeColor);
             filter: none;
@@ -2952,8 +3181,8 @@ span.select2.select2-container {
     }
 }
 .options-content {
-    a {
-        transition: all 0.5s ease;
+    & a {
+        transition: color 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
         &:hover {
             color: var(--SmartThemeBodyColor);
             filter: none;
@@ -2961,7 +3190,7 @@ span.select2.select2-container {
     }
 }
 .list-group-item {
-    transition: all 0.5s ease;
+    transition: color 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
     &:hover {
         color: var(--customThemeColor);
         filter: none;
@@ -2975,8 +3204,6 @@ span.select2.select2-container {
     .extensions_toolbar {
         margin-bottom: 20px;
         margin-top: -10px;
-
-
     }
 }
 
@@ -2988,7 +3215,7 @@ span.select2.select2-container {
         font-weight: 500;
         background: var(--customBgColor2) !important;
         border: 1px solid transparent;
-        transition: all 0.5s ease;
+        transition: background-color 0.5s ease, border-color 0.5s ease, filter 0.3s ease;
         letter-spacing: 0.6px;
 
         &:hover {
@@ -3009,7 +3236,7 @@ span.select2.select2-container {
     }
     #extensionSideBarContainer {
         .sideBarItem {
-            transition: all 0.5s ease !important;
+            transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease;
             gap: 5px;
 
             .chatStats {
@@ -3028,7 +3255,7 @@ span.select2.select2-container {
     margin-bottom: 5px;
     border: 0;
     border-radius: 10px;
-    transition: all 0.5s ease;
+    transition: background-color 0.5s ease;
 
     &:hover {
         background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
@@ -3057,7 +3284,7 @@ span.select2.select2-container {
         cursor: pointer;
         width: 100%;
         background-color: var(--customBgColor2) !important;
-        transition: all 0.5s ease;
+        transition: background-color 0.5s ease, border-color 0.5s ease, filter 0.3s ease;
 
         &:hover {
             background-color: var(--customBgColor1) !important;
@@ -3108,9 +3335,9 @@ span.select2.select2-container {
     -ms-overflow-style: none;
     margin: 5px;
     margin-right: 10px;
-    transition: all 1s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.5s ease;
 
-    *:focus {
+    & *:focus:not(:focus-visible) {
         outline: none;
     }
 
@@ -3122,27 +3349,27 @@ span.select2.select2-container {
         margin-right: 0;
         padding-right: 30px;
         justify-content: flex-start;
-        transition: all 0.5s ease-in-out;
+        transition: max-height 0.4s ease-in-out, opacity 0.4s ease-in-out;
     }
 }
 body.big-avatars #HotSwapWrapper .hotswap.avatars_inline {
-    max-height: calc(var(--avatar-base-width) * var(--big-avatar-width-factor) + 35px)
+    max-height: calc(var(--avatar-base-width) * var(--big-avatar-width-factor) + 35px);
 }
 
 #HotSwapWrapper:hover .hotswap.avatars_inline {
-    max-height: 25dvh !important;
+    max-height: calc(var(--doc-height, 100dvh) * 0.25) !important;
     overflow: auto;
-    transition: all 1s cubic-bezier(0.22, 0.61, 0.36, 1);
+    transition: max-height 0.5s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.5s ease;
 
     @media screen and (max-width: 1000px) {
-        max-height: 30dvh !important;
-        transition: all 0.5s ease-in-out !important;
+        max-height: calc(var(--doc-height, 100dvh) * 0.3) !important;
+        transition: max-height 0.4s ease-in-out, opacity 0.4s ease-in-out;
     }
 }
 #HotSwapWrapper:not(:hover) .hotswap.avatars_inline {
-    transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.5s ease;
     @media screen and (max-width: 1000px) {
-        transition: all 0.5s ease-in-out;
+        transition: max-height 0.4s ease-in-out, opacity 0.4s ease-in-out;
     }
 }
 
@@ -3159,7 +3386,7 @@ body.big-avatars #HotSwapWrapper .hotswap.avatars_inline {
     border: 0;
     border-left: 3.5px solid var(--customThemeColor);
 
-    h2 {
+    & h2 {
         font-size: calc(var(--mainFontSize) * 1.1);
         font-weight: 600;
     }
@@ -3171,28 +3398,28 @@ body.big-avatars #HotSwapWrapper .hotswap.avatars_inline {
 .character_select,
 .avatar-container,
 .group_select {
-    transition: all 0.3s ease;
+    transition: background-color 0.3s ease, filter 0.3s ease, border-color 0.3s ease;
 
     &:hover {
-        background-color: rgba(170, 170, 170, 0.15);
+        background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, transparent);
         filter: brightness(1.25);
     }
 }
 body.charListGrid {
     #rm_print_characters_block {
-        transition: all 0.5s ease;
+        transition: opacity 0.3s ease;
 
         .bogus_folder_select:hover,
         .character_select:hover,
         .group_select:hover {
-            transition: all 0.5s ease;
+            transition: background-color 0.3s ease, filter 0.3s ease;
         }
     }
 }
 #user_avatar_block.gridView {
     .avatar-container {
         &:hover {
-            transition: all 0.5s ease;
+            transition: background-color 0.3s ease, filter 0.3s ease;
         }
     }
 }
@@ -3205,7 +3432,7 @@ body.charListGrid {
 }
 
 .avatar {
-    img {
+    & img {
         border: 1.25px solid var(--SmartThemeBodyColor) !important;
     }
 }
@@ -3231,33 +3458,13 @@ body.charListGrid #rm_print_characters_block .group_select {
         margin-bottom: 5px;
     }
 
-    body.charListGrid & {
-        .flex-container {
-            gap: 5px;
-            padding: 5px 10px;
-        }
-        .avatar {
-            transform: scale(1.5);
-            transform-origin: center center;
-            margin: 25px 0;
-            margin-bottom: 20px;
-        }
-        .avatar.avatar_collage img {
-            border: 0 !important;
-        }
-        > * {
-            flex: 0 1 calc(50% - 10px);
-            box-sizing: border-box;
-        }
-    }
-
     &.group_overlay_mode_select {
         .character_select {
             background-color: unset;
-            transition: all 0.5s ease;
+            transition: background-color 0.3s ease, opacity 0.3s ease;
 
             &.character_selected {
-            background-color: rgba(170, 170, 170, 0.15);
+                background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
             }
         }
     }
@@ -3269,6 +3476,25 @@ body.charListGrid #rm_print_characters_block .group_select {
     .text_block {
         text-align: center;
         justify-self: center;
+    }
+}
+body.charListGrid #rm_print_characters_block {
+    .flex-container {
+        gap: 5px;
+        padding: 5px 10px;
+    }
+    .avatar {
+        transform: scale(1.5);
+        transform-origin: center center;
+        margin: 25px 0;
+        margin-bottom: 20px;
+    }
+    .avatar.avatar_collage img {
+        border: 0 !important;
+    }
+    > * {
+        flex: 0 1 calc(50% - 10px);
+        box-sizing: border-box;
     }
 }
 body:not(.charListGrid) {
@@ -3305,7 +3531,7 @@ body:not(.charListGrid).big-avatars {
 #character_popup {
     padding: 1em;
     box-shadow: none;
-    min-height: calc(100dvh - var(--topBarBlockSize));
+    min-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize));
     border-radius: 0;
     border: none !important;
     border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
@@ -3314,7 +3540,7 @@ body:not(.charListGrid).big-avatars {
         margin: 0;
         padding: 5px 10px;
 
-        h4 {
+        & h4 {
             margin-top: 0px;
         }
     }
@@ -3328,13 +3554,13 @@ body:not(.charListGrid).big-avatars {
 
 #rm_ch_create_block {
     .avatar {
-        img,
+        & img,
         & {
-        width: calc(var(--custom-avatar) * var(--big-avatar-width-factor) * 2.5);
-        height: calc(var(--custom-avatar) * var(--big-avatar-height-factor) * 2.5);
-        border-radius: 10px !important;
-        margin: 10px 0;
-        margin-bottom: 15px;
+            width: calc(var(--custom-avatar) * var(--big-avatar-width-factor) * 2.5);
+            height: calc(var(--custom-avatar) * var(--big-avatar-height-factor) * 2.5);
+            border-radius: 10px !important;
+            margin: 10px 0;
+            margin-bottom: 15px;
         }
     }
 
@@ -3420,7 +3646,10 @@ body:not(.charListGrid).big-avatars {
     .avatar {
         border: 1px solid var(--customThemeColor);
         filter: drop-shadow(0 0 1px var(--customThemeColor));
-        outline: none !important;
+
+        &:not(:focus-visible) {
+            outline: none;
+        }
     }
     .ch_name {
         color: var(--customThemeColor);
@@ -3435,7 +3664,10 @@ body:not(.charListGrid).big-avatars {
 
 .avatar.is_fav {
     filter: drop-shadow(0px 0px 2px var(--customThemeColor));
-    outline: none !important;
+
+    &:not(:focus-visible) {
+        outline: none;
+    }
 }
 
 .avatars_inline_small {
@@ -3467,13 +3699,13 @@ body:not(.charListGrid).big-avatars {
     gap: 5px;
     width: fit-content;
     cursor: pointer;
-    transition: all 0.5s ease;
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
     letter-spacing: 1.25px;
     font-style: italic;
     min-height: 23.5px;
 }
 .tag_view_list {
-    h3 {
+    & h3 {
         min-width: unset !important;
     }
 }
@@ -3488,7 +3720,7 @@ body:not(.charListGrid).big-avatars {
         color: var(--SmartThemeBodyColor);
         text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.3);
         box-shadow: none;
-        transition: all 0.5s ease;
+        transition: color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease;
         cursor: pointer;
 
         &:hover {
@@ -3524,7 +3756,7 @@ body:not(.charListGrid).big-avatars {
 /* --- Creator Notes 創作者筆記 --- */
 
 #creator_notes_spoiler {
-    img {
+    & img {
         max-width: 100%;
         height: auto;
         display: block;
@@ -3563,7 +3795,6 @@ body.ripplestyle {
     #chat .mes {
         border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
     }
-
 }
 body.tidestyle {
     #chat .mes_text p {
@@ -3606,11 +3837,11 @@ body.tidestyle {
         transform: translateY(calc(var(--custom-ChatAvatar) * (-1 + 0.17))) !important;
     }
 }
-:not(body.ripplestyle) .lastInContext .mes_block {
+body:not(.ripplestyle) .lastInContext .mes_block {
     margin-top: 10px;
 }
 body.bubblechat .lastInContext .mesAvatarWrapper,
-body.bubblechat  .lastInContext .mes_block {
+body.bubblechat .lastInContext .mes_block {
     margin-top: 10px !important;
 }
 body.flatchat, body.bubblechat {
@@ -3643,10 +3874,8 @@ body.whisperstyle #chat {
     }
 
     #select_chat_popup {
-        max-height: 100dvh !important;
-        min-height: 100dvh !important;
         margin: 0;
-        border-radius: 0 !important;
+        border-radius: 0;
         border: 0;
     }
 }
@@ -3712,7 +3941,7 @@ body.tidestyle {
         margin-left: calc(var(--custom-echo-avatar) + 8px);
 
         @media screen and (max-width: 1000px) {
-            margin-left: calc(var(--custom-echo-avatar) + 11px)
+            margin-left: calc(var(--custom-echo-avatar) + 11px);
         }
     }
 }
@@ -3759,10 +3988,8 @@ body.big-avatars.tidestyle:not(.hideChatAvatars) #chat {
 }
 
 /* System Message Display Fix 系統訊息顯示修正 */
-#chat:has(.mes[ch_name="SillyTavern System"]) {
-    .lacommon--quickActions[data-lacommon--anchor="bottom"] {
-        display: none;
-    }
+#chat .mes[ch_name="SillyTavern System"] .lacommon--quickActions[data-lacommon--anchor="bottom"] {
+    display: none;
 }
 body.echostyle {
     #chat .mes[is_system="true"] {
@@ -3792,11 +4019,11 @@ body.hushstyle {
 /* 標題間距修正 */
 @media screen and (max-width: 1000px) {
     #Backgrounds h3.margin0.flex2[data-i18n="Background Image"],
-    #rm_extensions_block h3.margin0.flex1[data-i18n="Extensions"]  {
+    #rm_extensions_block h3.margin0.flex1[data-i18n="Extensions"] {
         flex-basis: 100% !important;
         width: 100%;
     }
-    #rm_extensions_block label.checkbox_label.flexNoGap  {
+    #rm_extensions_block label.checkbox_label.flexNoGap {
         flex-basis: 100% !important;
         width: 100%;
     }
@@ -3804,26 +4031,26 @@ body.hushstyle {
         margin-left: unset;
     }
 }
-#user-settings-block:not(#user-settings-block-content) .flex-container.flexFlowColumn {
+#user-settings-block > .flex-container.flexFlowColumn {
     margin-bottom: 10px;
 }
 #Backgrounds .flex-container.alignItemsBaseline.wide100p {
     margin-bottom: 20px;
 }
 
-/* 選單高度修正 */
+/* 選單高度修正 (exclude In-App Assistant and respect --doc-height) */
 #left-nav-panel,
 #right-nav-panel,
-.drawer-content,
+.drawer-content:not([data-tt-assistant="assistant"]),
 #WorldInfo {
     @media screen and (max-width: 1000px) {
-        max-height: calc(100dvh - var(--topBarBlockSize) - var(--bottomFormBlockSize)) !important;
+        max-height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize) - var(--bottomFormBlockSize));
         border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
     }
 }
 
-#right-nav-panel  {
-    height: calc(100dvh - var(--topBarBlockSize));
+#right-nav-panel {
+    height: calc(var(--doc-height, 100dvh) - var(--topBarBlockSize));
 }
 
 /* 自定義聊天區塊設置
@@ -3845,5 +4072,130 @@ body.hushstyle {
 }
 
 #ReverseProxyWarningMessage {
-    color: red !important;
+    color: var(--warning) !important;
+}
+
+/* --- Host Compatibility & Preference Modes (OLED, no-blur, noShadows, reduced-motion) --- */
+
+/* TauriTavern OLED Background Mode */
+html.tt-oled-background #top-bar,
+html.tt-oled-background #sheld::before,
+html.tt-oled-background body.documentstyle #sheld::before {
+    background: #000 !important;
+    background-color: #000 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Fast UI / No-Blur Mode */
+body.no-blur #bg1,
+body.no-blur #bg_custom {
+    filter: none !important;
+}
+body.no-blur #top-bar,
+body.no-blur #sheld::before,
+body.no-blur.documentstyle #sheld::before,
+body.no-blur #shadow_popup,
+body.no-blur .popup[open]::backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+body.no-blur #chat {
+    mask-image: none;
+    -webkit-mask-image: none;
+}
+
+/* No Text Shadows Mode */
+body.noShadows .mes_button,
+body.noShadows .extraMesButtons > div,
+body.noShadows .mes_edit_buttons,
+body.noShadows .BGSampleTitle,
+body.noShadows #send_form:hover #send_but,
+body.noShadows #send_form:focus-within #send_but,
+body.noShadows .rm_tag_filter .tag.actionable {
+    text-shadow: none !important;
+    filter: none !important;
+}
+
+/* Reduced Motion (host class & OS preference) */
+body.reduced-motion #top-settings-holder,
+body.reduced-motion #send_form,
+body.reduced-motion #send_but,
+body.reduced-motion #nonQRFormItems,
+body.reduced-motion #HotSwapWrapper .hotswap.avatars_inline,
+body.reduced-motion #rm_print_characters_block,
+body.reduced-motion .menu_button,
+body.reduced-motion .inline-drawer-header,
+body.reduced-motion .select_chat_block,
+body.reduced-motion .mes_reasoning_header,
+body.reduced-motion .swipe_left,
+body.reduced-motion .swipe_right,
+body.reduced-motion .standoutHeader,
+body.reduced-motion .wi-card-entry,
+body.reduced-motion .userSettingsInnerExpandable,
+body.reduced-motion .bg_example,
+body.reduced-motion .list-group-item,
+body.reduced-motion .avatar-container,
+body.reduced-motion .bogus_folder_select,
+body.reduced-motion .character_select,
+body.reduced-motion .group_select,
+body.reduced-motion .tag,
+body.reduced-motion .mes_text a,
+body.reduced-motion .completion_prompt_manager_prompt,
+body.reduced-motion .select2-selection__choice__display,
+body.reduced-motion .select2-selection__choice__remove,
+body.reduced-motion .paginationjs-pages ul li a,
+body.reduced-motion .options-content a,
+body.reduced-motion #extensionsMenu > div,
+body.reduced-motion #extensionsMenu > .extension_container > div,
+body.reduced-motion .extensions_info .extension_block,
+body.reduced-motion #extensionSideBarContainer .sideBarItem {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+}
+body.reduced-motion #HotSwapWrapper .hotswap.avatars_inline {
+    scroll-behavior: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #top-settings-holder,
+    #send_form,
+    #send_but,
+    #nonQRFormItems,
+    #HotSwapWrapper .hotswap.avatars_inline,
+    #rm_print_characters_block,
+    .menu_button,
+    .inline-drawer-header,
+    .select_chat_block,
+    .mes_reasoning_header,
+    .swipe_left,
+    .swipe_right,
+    .standoutHeader,
+    .wi-card-entry,
+    .userSettingsInnerExpandable,
+    .bg_example,
+    .list-group-item,
+    .avatar-container,
+    .bogus_folder_select,
+    .character_select,
+    .group_select,
+    .tag,
+    .mes_text a,
+    .completion_prompt_manager_prompt,
+    .select2-selection__choice__display,
+    .select2-selection__choice__remove,
+    .paginationjs-pages ul li a,
+    .options-content a,
+    #extensionsMenu > div,
+    #extensionsMenu > .extension_container > div,
+    .extensions_info .extension_block,
+    #extensionSideBarContainer .sideBarItem {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+    #HotSwapWrapper .hotswap.avatars_inline {
+        scroll-behavior: auto;
+    }
 }

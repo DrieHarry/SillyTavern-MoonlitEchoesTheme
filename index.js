@@ -4,25 +4,36 @@
  */
 
 // Global settings and constants
-import { EXTENSION_NAME, EXTENSION_ID, EXTENSION_FOLDER_PATH, THEME_VERSION } from './src/config/theme-info.js';
+import { EXTENSION_NAME, THEME_VERSION } from './src/config/theme-info.js';
 export { THEME_VERSION } from './src/config/theme-info.js';
 
 // Import required functions for drag functionality
 import { dragElement } from '../../../RossAscends-mods.js';
 import { loadMovingUIState } from '../../../power-user.js';
 import { t } from '../../../i18n.js';
-import { tabMappings, themeCustomSettings } from './src/config/theme-settings.js';
+import { DEFAULT_PRESET_NAME } from './src/config/default-settings.js';
+import {
+    tabMappings,
+    getThemeCustomSettings,
+    registerCustomSetting,
+} from './src/config/theme-settings.js';
 import { settingsKey, getSettings as getExtensionSettings, saveSettings as saveExtensionSettings } from './src/services/settings-service.js';
 import { initializeSlashCommands } from './src/services/slash-commands.js';
 import { initExtension } from './src/bootstrap/init-extension.js';
-import { registerDomReadyHandler, whenElementsAvailable } from './src/bootstrap/lifecycle-hooks.js';
-import { registerChatDisplaySelect } from './src/services/chat-controls.js';
+import { onUserSettingsMounted } from './src/bootstrap/lifecycle-hooks.js';
+import {
+    registerChatDisplaySelect,
+    ensureCustomChatStyleOptions,
+    resolveCanonicalChatStyle,
+    normalizeChatStyleValue,
+    isBodyChatStyleSynced,
+    applyChatStyle,
+    clearMoonlitChatStyleClasses,
+} from './src/services/chat-controls.js';
 import { initControls, toggleSettingsPopout } from './src/ui/controls.js';
 import {
     configurePresetManager,
     createPresetManagerUI,
-    initPresetManager,
-    applyActivePreset,
     loadPreset,
     applyPresetToSettings,
     syncMoonlitPresetsWithThemeList,
@@ -30,505 +41,555 @@ import {
 import { configureSettingsTabs, createTabbedSettingsUI } from './src/ui/settings-tabs.js';
 import {
     configureSettingsFactory,
-    createCustomSettingsUI,
     createSettingItem,
     updateSettingsUI,
-    updateColorPickerUI,
-    updateSelectUI,
     addModernCompactStyles,
 } from './src/ui/settings-factory.js';
-import { applyAllThemeSettings as applyAllThemeSettingsCore } from './src/core/theme-applier.js';
+import {
+    insertStyleBeforeCustomStyle,
+    applyAllThemeSettings as applyAllThemeSettingsCore,
+    applySingleThemeSetting,
+    applyCheckboxCssBlock as applyCheckboxCssBlockCore,
+    applyAllCheckboxStyles as applyAllCheckboxStylesCore,
+    applyRawCustomCss as applyRawCustomCssCore,
+    clearAllThemeStyles,
+} from './src/core/theme-applier.js';
 import { initAvatarInjector, initFormSheldHeightMonitor } from './src/core/observers.js';
-import { addThemeButtonsHint } from './src/services/hints.js';
+import { addThemeButtonsHint, removeThemeButtonsHint, updateThemeButtonsHint } from './src/services/hints.js';
 import { integrateWithThemeSelector } from './src/services/theme-selector.js';
 
-// Track if custom chat styles have been added
-let customChatStylesAdded = false;
+const STYLE_LINK_ID = 'MoonlitEchosTheme-style';
+const EXTENSION_LINK_ID = 'MoonlitEchosTheme-extension';
+const STYLE_SHEET_URL = new URL('./style.css', import.meta.url).href;
+const EXTENSION_SHEET_URL = new URL('./extension.css', import.meta.url).href;
+const FORBIDDEN_PRESET_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const CHAT_DISPLAY_BOUND_KEY = '__moonlitChatDisplayBound';
+
+const avatarInjector = initAvatarInjector();
+const formSheldHeightController = initFormSheldHeightMonitor();
+
+let uiInitialized = false;
+let hostThemeSyncInitialized = false;
+let customStyleObserver = null;
+let observedCustomStyleEl = null;
+let hostSyncScheduled = false;
 
 export function applyAllThemeSettings(contextOverride) {
-    return applyAllThemeSettingsCore(settingsKey, themeCustomSettings, contextOverride);
+    return applyAllThemeSettingsCore(settingsKey, getThemeCustomSettings(), contextOverride);
 }
 
+/**
+ * Apply a single theme setting by variable ID and value.
+ *
+ * @param {string} varId - CSS variable or setting ID.
+ * @param {*} value - Setting value.
+ * @param {Object} [contextOverride] - Optional SillyTavern context override.
+ */
+export function applyThemeSetting(varId, value, contextOverride) {
+    return applySingleThemeSetting(settingsKey, getThemeCustomSettings(), varId, value, contextOverride);
+}
+
+function applyCheckboxCssBlockGuarded(setting, enabled) {
+    const settings = getExtensionSettings(SillyTavern?.getContext?.());
+    if (settings?.enabled === false) {
+        applyCheckboxCssBlockCore(setting, false);
+        return;
+    }
+    applyCheckboxCssBlockCore(setting, enabled);
+}
+
+function applyAllCheckboxStylesGuarded(settingsOverride, listOverride) {
+    const settings = settingsOverride || getExtensionSettings(SillyTavern?.getContext?.());
+    applyAllCheckboxStylesCore(settings, listOverride || getThemeCustomSettings());
+}
+
+function applyRawCustomCssGuarded(cssText) {
+    const settings = getExtensionSettings(SillyTavern?.getContext?.());
+    if (settings?.enabled === false) {
+        applyRawCustomCssCore('');
+        return;
+    }
+    applyRawCustomCssCore(cssText);
+}
+
+function emitChatLayoutChanged() {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new Event('sillytavern:chat-layout-changed'));
+    }
+}
+
+function insertStylesheetLink(linkElement) {
+    const dynamicStyles = document.getElementById('dynamic-theme-styles');
+    if (dynamicStyles && dynamicStyles.parentNode === document.head) {
+        document.head.insertBefore(linkElement, dynamicStyles);
+        return;
+    }
+    insertStyleBeforeCustomStyle(linkElement);
+}
 
 /**
- * Initialize UI elements and events for the extension
- * Includes settings panel, chat style, color picker, and sidebar button
+ * Load or cleanly tear down Moonlit Echoes stylesheets, injected style blocks,
+ * body chat-style classes, observers, and theme hints.
+ *
+ * @param {boolean} shouldLoad - True to enable theme assets, false to tear them down completely.
+ */
+export function toggleCss(shouldLoad) {
+    const existingLinkStyle = document.getElementById(STYLE_LINK_ID);
+    const existingLinkExt = document.getElementById(EXTENSION_LINK_ID);
+
+    if (shouldLoad) {
+        if (!existingLinkStyle) {
+            const linkStyle = document.createElement('link');
+            linkStyle.id = STYLE_LINK_ID;
+            linkStyle.rel = 'stylesheet';
+            linkStyle.href = STYLE_SHEET_URL;
+            insertStylesheetLink(linkStyle);
+        }
+
+        if (!existingLinkExt) {
+            const linkExt = document.createElement('link');
+            linkExt.id = EXTENSION_LINK_ID;
+            linkExt.rel = 'stylesheet';
+            linkExt.href = EXTENSION_SHEET_URL;
+            insertStylesheetLink(linkExt);
+        }
+
+        const context = SillyTavern?.getContext?.();
+        applyAllThemeSettings(context);
+
+        if (document.body) {
+            applyChatStyle(resolveCanonicalChatStyle(context), {
+                persist: false,
+                syncSelect: true,
+                contextOverride: context,
+            });
+            avatarInjector.start();
+            formSheldHeightController.start();
+        }
+
+        addThemeButtonsHint();
+        emitChatLayoutChanged();
+    } else {
+        if (existingLinkStyle) existingLinkStyle.remove();
+        if (existingLinkExt) existingLinkExt.remove();
+
+        clearAllThemeStyles(getThemeCustomSettings());
+        clearMoonlitChatStyleClasses();
+        avatarInjector.stop();
+        formSheldHeightController.stop();
+        removeThemeButtonsHint();
+        emitChatLayoutChanged();
+    }
+}
+
+/**
+ * Initialize UI elements, host state sync, observers, and events for the extension.
  */
 export function initExtensionUI() {
+    if (uiInitialized) {
+        return;
+    }
+    uiInitialized = true;
+
+    configureSettingsFactory({
+        settingsKey,
+        getThemeCustomSettings,
+        applyThemeSetting,
+        applyCheckboxCssBlock: applyCheckboxCssBlockGuarded,
+        applyRawCustomCss: applyRawCustomCssGuarded,
+        t,
+    });
+
     configurePresetManager({
         settingsKey,
         themeVersion: THEME_VERSION,
-        t,
-        themeCustomSettings,
-        applyThemeSetting,
+        defaultPresetName: DEFAULT_PRESET_NAME,
+        getThemeCustomSettings,
         applyAllThemeSettings,
+        applyAllCheckboxStyles: applyAllCheckboxStylesGuarded,
+        applyRawCustomCss: applyRawCustomCssGuarded,
         updateSettingsUI,
-        updateColorPickerUI,
-        updateSelectUI,
         updateThemeSelector,
+        t,
     });
 
     configureSettingsTabs({
         t,
         tabMappings,
-        themeCustomSettings,
+        getThemeCustomSettings,
         createSettingItem,
         addModernCompactStyles,
     });
 
-    loadSettingsHTML().then(() => {
-        renderExtensionSettings();
-        // Hosts such as TauriTavern detach closed settings drawers from the
-        // document, so these controls may only appear once the drawer opens.
-        whenElementsAvailable(['themes', 'chat_display'], initChatDisplaySwitcher);
-        initAvatarInjector();
+    renderExtensionSettings();
 
-        // Initialize preset manager
-        initPresetManager();
-
-        // Apply active preset
-        applyActivePreset();
-
-        // Add creator information
-        addThemeCreatorInfo();
-
-        // Add modern compact styles
-        addModernCompactStyles();
-
-        // Add theme version information
-        addThemeVersionInfo();
-
-        // Integrate with theme selector
-        whenElementsAvailable(['themes'], integrateWithThemeSelector);
-
-        // Add theme buttons hint
-        addThemeButtonsHint();
-
-        // Initialize sidebar button, popout, and message interactions
-        initControls({
-            settingsKey,
-            t,
-            dragElement,
-            loadMovingUIState,
-        });
-
-        // Adds a button to the extensions dropdown menu
-        addExtensionMenuButton();
-
-        // Initialize slash commands (only when enabled)
-        initializeSlashCommands();
-
-        const context = SillyTavern.getContext();
-        const settings = getExtensionSettings(context) || {};
-        applyRawCustomCss(settings.rawCustomCss || '');
+    initControls({
+        settingsKey,
+        dragElement,
+        loadMovingUIState,
+        t,
     });
 
+    addExtensionMenuButton();
+
+    const context = SillyTavern?.getContext?.();
+    const settings = getExtensionSettings(context) || {};
+
+    if (settings.enabled) {
+        // Apply persisted settings directly without overwriting unsaved edits via applyActivePreset()
+        applyAllThemeSettings(context);
+
+        // Apply canonical chat style immediately without waiting for parked #chat_display
+        applyChatStyle(resolveCanonicalChatStyle(context), {
+            persist: false,
+            syncSelect: true,
+            contextOverride: context,
+        });
+
+        avatarInjector.start();
+        formSheldHeightController.start();
+        initializeSlashCommands();
+    }
+
+    // Targeted observation on #user-settings-block handles parked panels cleanly
+    onUserSettingsMounted(handleUserSettingsMounted);
+
+    // Stay in sync with Dynamic Theme, per-chat theme bindings, and programmatic theme switches
+    installHostThemeSync(context);
+}
+
+function handleUserSettingsMounted() {
+    initChatDisplaySwitcher();
+    integrateWithThemeSelector();
+    syncMoonlitPresetsWithThemeList();
+}
+
+function ensureCustomStyleObserver() {
+    const customStyleEl = document.getElementById('custom-style');
+    if (!customStyleEl || customStyleEl === observedCustomStyleEl) {
+        return;
+    }
+
+    if (customStyleObserver) {
+        customStyleObserver.disconnect();
+    }
+
+    observedCustomStyleEl = customStyleEl;
+    customStyleObserver = new MutationObserver(() => {
+        scheduleHostThemeSync();
+    });
+    customStyleObserver.observe(customStyleEl, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+    });
+}
+
+function syncFromHostThemeState() {
+    const context = SillyTavern?.getContext?.();
+    const settings = getExtensionSettings(context);
+    if (!settings?.enabled) {
+        return;
+    }
+
+    const hostTheme = context?.powerUserSettings?.theme;
+    const hostChatDisplay = normalizeChatStyleValue(context?.powerUserSettings?.chat_display);
+
+    if (hostChatDisplay !== null) {
+        const chatSelect = document.getElementById('chat_display');
+        const selectMismatch = Boolean(chatSelect && chatSelect.isConnected && chatSelect.value !== hostChatDisplay);
+        if (!isBodyChatStyleSynced(hostChatDisplay) || selectMismatch) {
+            applyChatStyle(hostChatDisplay, {
+                persist: false,
+                syncSelect: true,
+                contextOverride: context,
+            });
+        }
+    }
+
+    if (
+        hostTheme &&
+        settings.presets &&
+        Object.prototype.hasOwnProperty.call(settings.presets, hostTheme) &&
+        settings.activePreset !== hostTheme
+    ) {
+        loadPreset(hostTheme, { syncThemeSelector: false });
+    }
+
+    updateThemeButtonsHint(hostTheme);
+}
+
+function scheduleHostThemeSync() {
+    ensureCustomStyleObserver();
+    if (hostSyncScheduled) {
+        return;
+    }
+    hostSyncScheduled = true;
+    const run = () => {
+        hostSyncScheduled = false;
+        syncFromHostThemeState();
+    };
+    if (typeof queueMicrotask === 'function') {
+        queueMicrotask(run);
+    } else {
+        setTimeout(run, 0);
+    }
+}
+
+function installHostThemeSync(context) {
+    if (hostThemeSyncInitialized) {
+        return;
+    }
+    hostThemeSyncInitialized = true;
+
+    const chatChangedEvent = context?.eventTypes?.CHAT_CHANGED ?? 'chat_id_changed';
+    context?.eventSource?.on?.(chatChangedEvent, scheduleHostThemeSync);
+
+    window.addEventListener('tauritavern:dynamic_theme_changed', scheduleHostThemeSync);
+
+    const colorSchemeQuery = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    if (colorSchemeQuery) {
+        if (typeof colorSchemeQuery.addEventListener === 'function') {
+            colorSchemeQuery.addEventListener('change', scheduleHostThemeSync);
+        } else if (typeof colorSchemeQuery.addListener === 'function') {
+            colorSchemeQuery.addListener(scheduleHostThemeSync);
+        }
+    }
+
+    ensureCustomStyleObserver();
 }
 
 /**
- * Adds a button to the Extensions dropdown menu for Moonlit Echoes Theme
- * This function creates a menu item in SillyTavern's Extensions dropdown
- * that opens the theme settings popup when clicked.
+ * Adds a button to the Extensions dropdown menu for Moonlit Echoes Theme.
  */
 function addExtensionMenuButton() {
-    // Select the Extensions dropdown menu
-    let $extensions_menu = $('#extensionsMenu');
+    if (document.getElementById('moonlit-extension-menu-button')) {
+        return;
+    }
+
+    const $extensions_menu = $('#extensionsMenu');
     if (!$extensions_menu.length) {
         return;
     }
 
-    // Create button element with moon icon and theme name
-    let $button = $(`
-    <div class="list-group-item flex-container flexGap5 interactable" title="Open Moonlit Echoes Theme Settings" data-i18n="[title]Open Moonlit Echoes Theme Settings" tabindex="0">
-        <i class="fa-solid fa-moon"></i>
-        <span>Moonlit Echoes</span>
-    </div>
+    const $button = $(`
+        <div id="moonlit-extension-menu-button" class="list-group-item flex-container flexGap5 interactable" title="Open Moonlit Echoes Theme Settings" data-i18n="[title]Open Moonlit Echoes Theme Settings" tabindex="0">
+            <i class="fa-solid fa-moon"></i>
+            <span>Moonlit Echoes</span>
+        </div>
     `);
 
-    // Append to extensions menu
     $button.appendTo($extensions_menu);
 
-    // Set click handler to toggle the settings popup
-    $button.click(() => {
+    $button.on('click', () => {
         toggleSettingsPopout();
     });
 }
 
 /**
- * Add thumbnail tip
- * Add thumbnail setting tip in the settings panel
+ * Add thumbnail setting tip in the settings panel.
  */
 function addThumbnailTip(container) {
-    // Check if tip already added
-    if (document.getElementById('moonlit-thumbnail-tip')) return;
+    if (!container || document.getElementById('moonlit-thumbnail-tip')) return;
 
-    // Create tip container
     const tipContainer = document.createElement('div');
     tipContainer.id = 'moonlit-thumbnail-tip';
     tipContainer.classList.add('moonlit-tip-container');
     tipContainer.style.borderRadius = '5px';
     tipContainer.style.overflow = 'hidden';
 
-    // Create tip header block
     const tipHeader = document.createElement('div');
     tipHeader.classList.add('moonlit-tip-header');
-    tipHeader.style.display = 'flex'; // Add flex display
-    tipHeader.style.alignItems = 'center'; // Center align items vertically
+    tipHeader.style.display = 'flex';
+    tipHeader.style.alignItems = 'center';
 
-    // Add small icon with better alignment
     const tipIcon = document.createElement('i');
     tipIcon.classList.add('fa', 'fa-info-circle');
     tipIcon.style.marginRight = '8px';
-    tipIcon.style.display = 'flex'; // Make icon a flex container
-    tipIcon.style.alignItems = 'center'; // Align icon content vertically
-    tipIcon.style.justifyContent = 'center'; // Center icon content horizontally
-    tipIcon.style.width = '16px'; // Fixed width
-    tipIcon.style.height = '16px'; // Fixed height
+    tipIcon.style.display = 'flex';
+    tipIcon.style.alignItems = 'center';
+    tipIcon.style.justifyContent = 'center';
+    tipIcon.style.width = '16px';
+    tipIcon.style.height = '16px';
 
-    // Add tip title text
     const tipTitle = document.createElement('span');
     tipTitle.textContent = t`Blurry or thumbnail-sized character images in chat?`;
     tipTitle.style.fontWeight = 'normal';
 
-    // Add small expand icon with consistent sizing
     const toggleIcon = document.createElement('i');
     toggleIcon.classList.add('fa', 'fa-chevron-down');
     toggleIcon.style.marginLeft = 'auto';
     toggleIcon.style.fontSize = '0.85em';
     toggleIcon.style.opacity = '0.8';
     toggleIcon.style.transition = 'transform 0.3s';
-    toggleIcon.style.display = 'flex'; // Make icon a flex container
-    toggleIcon.style.alignItems = 'center'; // Align icon content vertically
-    toggleIcon.style.width = '16px'; // Fixed width for consistency
-    toggleIcon.style.justifyContent = 'center'; // Center horizontally
+    toggleIcon.style.display = 'flex';
+    toggleIcon.style.alignItems = 'center';
+    toggleIcon.style.width = '16px';
+    toggleIcon.style.justifyContent = 'center';
 
-    // Assemble title
     tipHeader.appendChild(tipIcon);
     tipHeader.appendChild(tipTitle);
     tipHeader.appendChild(toggleIcon);
     tipContainer.appendChild(tipHeader);
 
-    // Create tip content
     const tipContent = document.createElement('div');
     tipContent.classList.add('moonlit-tip-content');
-    tipContent.style.padding = '0';
-    tipContent.style.maxHeight = '0';
-    tipContent.style.overflow = 'hidden';
-    tipContent.style.transition = 'all 0.3s ease';
+    tipContent.style.padding = '0 10px';
+    tipContent.style.display = 'none';
 
-    // Set tip content, more concise
     tipContent.innerHTML = `
         <div style="line-height: 1.4;">
-            <span data-i18n="Please refer to the">Please refer to the</span> <a href="https://github.com/RivelleDays/SillyTavern-MoonlitEchoesTheme" target="_blank">Moonlit Echoes Theme GitHub README</a> <span data-i18n="and complete the necessary setup.">and complete the necessary setup.</span>
-            </div>
+            <span data-i18n="Please refer to the">Please refer to the</span>
+            <a href="https://github.com/RivelleDays/SillyTavern-MoonlitEchoesTheme" target="_blank" rel="noopener noreferrer">Moonlit Echoes Theme GitHub README</a>
+            <span data-i18n="and complete the necessary setup.">and complete the necessary setup.</span>
         </div>
     `;
 
     tipContainer.appendChild(tipContent);
 
-    // Add click event
     tipHeader.addEventListener('click', () => {
-        const isExpanded = tipContent.style.maxHeight !== '0px' && tipContent.style.maxHeight !== '0';
-
+        const isExpanded = tipContent.style.display !== 'none';
         if (isExpanded) {
-            // Collapse
-            tipContent.style.maxHeight = '0';
+            tipContent.style.display = 'none';
             tipContent.style.padding = '0 10px';
             toggleIcon.style.transform = 'rotate(0deg)';
         } else {
-            // Expand
-            tipContent.style.maxHeight = '1000px';
+            tipContent.style.display = 'block';
             tipContent.style.padding = '10px';
             toggleIcon.style.transform = 'rotate(180deg)';
         }
     });
 
-    // Add to container
     container.appendChild(tipContainer);
 }
 
 /**
- * Add slash commands tip
- * Add a tip about available slash commands in the settings panel
+ * Add a tip about available slash commands in the settings panel.
  */
 function addSlashCommandsTip(container) {
-    // Check if tip already added
-    if (document.getElementById('moonlit-slashcmd-tip')) return;
+    if (!container || document.getElementById('moonlit-slashcmd-tip')) return;
 
-    // Create tip container
     const tipContainer = document.createElement('div');
     tipContainer.id = 'moonlit-slashcmd-tip';
     tipContainer.classList.add('moonlit-tip-container');
     tipContainer.style.borderRadius = '5px';
     tipContainer.style.overflow = 'hidden';
 
-    // Create tip header block
     const tipHeader = document.createElement('div');
     tipHeader.classList.add('moonlit-tip-header');
-    tipHeader.style.display = 'flex'; // Add flex display
-    tipHeader.style.alignItems = 'center'; // Center align items vertically
+    tipHeader.style.display = 'flex';
+    tipHeader.style.alignItems = 'center';
 
-    // Add small icon with better alignment
     const tipIcon = document.createElement('i');
     tipIcon.classList.add('fa', 'fa-terminal');
     tipIcon.style.marginRight = '8px';
-    tipIcon.style.display = 'flex'; // Make icon a flex container
-    tipIcon.style.alignItems = 'center'; // Align icon content vertically
-    tipIcon.style.justifyContent = 'center'; // Center icon content horizontally
-    tipIcon.style.width = '16px'; // Fixed width
-    tipIcon.style.height = '16px'; // Fixed height
+    tipIcon.style.display = 'flex';
+    tipIcon.style.alignItems = 'center';
+    tipIcon.style.justifyContent = 'center';
+    tipIcon.style.width = '16px';
+    tipIcon.style.height = '16px';
 
-    // Add tip title text with a more concise title
     const tipTitle = document.createElement('span');
     tipTitle.textContent = t`Chat Style Slash Commands`;
     tipTitle.setAttribute('data-i18n', 'Chat Style Slash Commands');
     tipTitle.style.fontWeight = 'normal';
 
-    // Add small expand icon with consistent sizing
     const toggleIcon = document.createElement('i');
     toggleIcon.classList.add('fa', 'fa-chevron-down');
     toggleIcon.style.marginLeft = 'auto';
     toggleIcon.style.fontSize = '0.85em';
     toggleIcon.style.opacity = '0.8';
     toggleIcon.style.transition = 'transform 0.3s';
-    toggleIcon.style.display = 'flex'; // Make icon a flex container
-    toggleIcon.style.alignItems = 'center'; // Align icon content vertically
-    toggleIcon.style.width = '16px'; // Fixed width for consistency
-    toggleIcon.style.justifyContent = 'center'; // Center horizontally
+    toggleIcon.style.display = 'flex';
+    toggleIcon.style.alignItems = 'center';
+    toggleIcon.style.width = '16px';
+    toggleIcon.style.justifyContent = 'center';
 
-    // Assemble title
     tipHeader.appendChild(tipIcon);
     tipHeader.appendChild(tipTitle);
     tipHeader.appendChild(toggleIcon);
     tipContainer.appendChild(tipHeader);
 
-    // Create tip content
     const tipContent = document.createElement('div');
     tipContent.classList.add('moonlit-tip-content');
-    tipContent.style.padding = '0';
-    tipContent.style.maxHeight = '0';
-    tipContent.style.overflow = 'hidden';
-    tipContent.style.transition = 'all 0.3s ease';
+    tipContent.style.padding = '0 10px';
+    tipContent.style.display = 'none';
 
-    // Set tip content with slash command info and increased list item spacing
     tipContent.innerHTML = `
-    <div style="line-height: 1.5;">
-        <span style="font-weight:500;" data-i18n="Moonlit Echoes Styles:">Moonlit Echoes Styles:</span>
-        <ul style="margin-top: 5px; margin-bottom: 10px; padding-left: 20px;">
-            <li style="margin-bottom: 8px;"><code>/echostyle</code> - <span data-i18n="Switch to Echo style">Switch to Echo style</span></li>
-            <li style="margin-bottom: 8px;"><code>/whisperstyle</code> - <span data-i18n="Switch to Whisper style">Switch to Whisper style</span></li>
-            <li style="margin-bottom: 8px;"><code>/hushstyle</code> - <span data-i18n="Switch to Hush style">Switch to Hush style</span></li>
-            <li style="margin-bottom: 8px;"><code>/ripplestyle</code> - <span data-i18n="Switch to Ripple style">Switch to Ripple style</span></li>
-            <li><code>/tidestyle</code> - <span data-i18n="Switch to Tide style">Switch to Tide style</span></li>
-        </ul>
+        <div style="line-height: 1.5;">
+            <span style="font-weight:500;" data-i18n="Moonlit Echoes Styles:">Moonlit Echoes Styles:</span>
+            <ul style="margin-top: 5px; margin-bottom: 10px; padding-left: 20px;">
+                <li style="margin-bottom: 8px;"><code>/echostyle</code> - <span data-i18n="Switch to Echo style">Switch to Echo style</span></li>
+                <li style="margin-bottom: 8px;"><code>/whisperstyle</code> - <span data-i18n="Switch to Whisper style">Switch to Whisper style</span></li>
+                <li style="margin-bottom: 8px;"><code>/hushstyle</code> - <span data-i18n="Switch to Hush style">Switch to Hush style</span></li>
+                <li style="margin-bottom: 8px;"><code>/ripplestyle</code> - <span data-i18n="Switch to Ripple style">Switch to Ripple style</span></li>
+                <li><code>/tidestyle</code> - <span data-i18n="Switch to Tide style">Switch to Tide style</span></li>
+            </ul>
 
-        <span style="font-weight:500;" data-i18n="SillyTavern Safe Switch Commands:">SillyTavern Safe Switch Commands:</span>
-        <ul style="margin-top: 5px; margin-bottom: 10px; padding-left: 20px;">
-            <li style="margin-bottom: 8px;"><code>/moonlit-flat</code> - <span data-i18n="Switch to Flat style">Switch to Flat style</span></li>
-            <li style="margin-bottom: 8px;"><code>/moonlit-bubble</code> - <span data-i18n="Switch to Bubble style">Switch to Bubble style</span></li>
-            <li><code>/moonlit-document</code> - <span data-i18n="Switch to Document style">Switch to Document style</span></li>
-        </ul>
+            <span style="font-weight:500;" data-i18n="SillyTavern Safe Switch Commands:">SillyTavern Safe Switch Commands:</span>
+            <ul style="margin-top: 5px; margin-bottom: 10px; padding-left: 20px;">
+                <li style="margin-bottom: 8px;"><code>/moonlit-flat</code> - <span data-i18n="Switch to Flat style">Switch to Flat style</span></li>
+                <li style="margin-bottom: 8px;"><code>/moonlit-bubble</code> - <span data-i18n="Switch to Bubble style">Switch to Bubble style</span></li>
+                <li><code>/moonlit-document</code> - <span data-i18n="Switch to Document style">Switch to Document style</span></li>
+            </ul>
 
-        <div style="margin-top: 8px; margin-bottom: 5px; text-align: center;">
-            <span data-i18n="For more commands, see">For more commands, see</span>
-            <button class="menu_button menu_button_icon inline-flex interactable" onclick="window.open('https://docs.sillytavern.app/usage/st-script/', '_blank')" tabindex="0" style="margin-left: 5px; font-size: 0.9em;">
-                <i class="fa-solid fa-terminal"></i>
-                <span data-i18n="STscript Reference">STscript Reference</span>
-            </button>
+            <div style="margin-top: 8px; margin-bottom: 5px; text-align: center;">
+                <span data-i18n="For more commands, see">For more commands, see</span>
+                <a class="menu_button menu_button_icon inline-flex interactable" href="https://docs.sillytavern.app/usage/st-script/" target="_blank" rel="noopener noreferrer" tabindex="0" style="margin-left: 5px; font-size: 0.9em;">
+                    <i class="fa-solid fa-terminal"></i>
+                    <span data-i18n="STscript Reference">STscript Reference</span>
+                </a>
+            </div>
         </div>
-    </div>
-`;
+    `;
 
     tipContainer.appendChild(tipContent);
 
-    // Add click event
     tipHeader.addEventListener('click', () => {
-        const isExpanded = tipContent.style.maxHeight !== '0px' && tipContent.style.maxHeight !== '0';
-
+        const isExpanded = tipContent.style.display !== 'none';
         if (isExpanded) {
-            // Collapse
-            tipContent.style.maxHeight = '0';
+            tipContent.style.display = 'none';
             tipContent.style.padding = '0 10px';
             toggleIcon.style.transform = 'rotate(0deg)';
         } else {
-            // Expand
-            tipContent.style.maxHeight = '1000px';
+            tipContent.style.display = 'block';
             tipContent.style.padding = '10px';
             toggleIcon.style.transform = 'rotate(180deg)';
         }
     });
 
-    // Add to container
     container.appendChild(tipContainer);
 }
 
-
 /**
-* Handle Moonlit Echoes preset import
-* @param {Object} jsonData - Imported JSON data
-*/
-/**
-* Update theme selector
-* @param {string} presetName - Preset name
-*/
+ * Update `#themes` selection when switching presets from Moonlit's preset selector,
+ * only if the matching SillyTavern theme option exists and is not already selected.
+ *
+ * @param {string} presetName - Preset name.
+ */
 function updateThemeSelector(presetName) {
     const themeSelector = document.getElementById('themes');
-    if (!themeSelector) return;
+    if (!themeSelector || !presetName) return;
 
-    // Only update theme selector when option already exists, don't add any new options
-    let optionExists = false;
-
-    // Check if option already exists
-    for (let i = 0; i < themeSelector.options.length; i++) {
-        if (themeSelector.options[i].value === presetName) {
-            optionExists = true;
-            themeSelector.selectedIndex = i; // Select that option
-            break;
-        }
-    }
-
-    // Only trigger change event if option exists
-    if (optionExists) {
-        themeSelector.dispatchEvent(new Event('change'));
-    }
-}
-
-/**
-* Settings UI initialization function - no longer requires external HTML file
-* @returns {Promise} Promise for initialization completion
-*/
-function loadSettingsHTML() {
-return new Promise((resolve) => {
-    // Since all HTML is now integrated into JavaScript, no need to load from external sources
-    // Just return resolved Promise to continue the initialization flow
-
-    // If any initialization operations need to be performed here, can be added here
-
-    // Immediately resolve Promise
-    resolve();
-});
-}
-
-/**
- * Automatically load or remove CSS based on enabled status in settings
- * @param {boolean} shouldLoad - If true, load CSS, otherwise remove
- */
-export function toggleCss(shouldLoad) {
-    // Get existing <link> elements
-    const existingLinkStyle = document.getElementById('MoonlitEchosTheme-style');
-    const existingLinkExt = document.getElementById('MoonlitEchosTheme-extension');
-
-    if (shouldLoad) {
-        // Determine base URL path
-        const baseUrl = getBaseUrl();
-
-        // Load theme style
-        if (!existingLinkStyle) {
-            const cssUrl = baseUrl + '/style.css';
-            const linkStyle = document.createElement('link');
-            linkStyle.id = 'MoonlitEchosTheme-style';
-            linkStyle.rel = 'stylesheet';
-            linkStyle.href = cssUrl;
-            document.head.append(linkStyle);
-        }
-
-        // Load extension style
-        if (!existingLinkExt) {
-            const extUrl = baseUrl + '/extension.css';
-            const linkExt = document.createElement('link');
-            linkExt.id = 'MoonlitEchosTheme-extension';
-            linkExt.rel = 'stylesheet';
-            linkExt.href = extUrl;
-            document.head.append(linkExt);
-        }
-
-        // Ensure hint is visible
-        addThemeButtonsHint();
-
-        // Re-apply all checkbox styles if they were enabled
-        updateAllCheckboxStyles(true);
-    } else {
-        // Remove CSS
-        if (existingLinkStyle) existingLinkStyle.remove();
-        if (existingLinkExt) existingLinkExt.remove();
-
-        // Remove hint
-        const existingHint = document.getElementById('moonlit-theme-buttons-hint');
-        if (existingHint) existingHint.remove();
-
-        // Clear all checkbox styles
-        clearAllCheckboxStyles();
-    }
-}
-
-/**
- * Clear all CSS styles added by checkboxes
- */
-function clearAllCheckboxStyles() {
-    // Find all style elements created by checkboxes
-    document.querySelectorAll('style[id^="css-block-"]').forEach(element => {
-        element.textContent = '';
-    });
-}
-
-/**
- * Update all checkbox styles based on their current settings and extension state
- * @param {boolean} extensionEnabled - Whether the extension is enabled
- */
-function updateAllCheckboxStyles(extensionEnabled) {
-    if (!extensionEnabled) {
-        clearAllCheckboxStyles();
+    if (themeSelector.value === presetName) {
         return;
     }
 
-    // Get settings
-    const context = SillyTavern.getContext();
-    const settings = getExtensionSettings(context);
-
-    // Go through all checkbox settings and update their styles
-    themeCustomSettings.forEach(setting => {
-        if (setting.type === 'checkbox' && (setting.cssBlock || setting.cssFile)) {
-            const varId = setting.varId;
-            const enabled = settings[varId] === true;
-            const styleElement = document.getElementById(`css-block-${varId}`);
-
-            if (styleElement) {
-                if (setting.cssBlock && enabled) {
-                    styleElement.textContent = setting.cssBlock;
-                } else {
-                    styleElement.textContent = '';
-                }
-            }
+    for (let i = 0; i < themeSelector.options.length; i += 1) {
+        if (themeSelector.options[i].value === presetName) {
+            themeSelector.selectedIndex = i;
+            themeSelector.dispatchEvent(new Event('change'));
+            return;
         }
-    });
-}
-
-/**
-* Get the base URL path for the extension
-* @returns {string} Base URL for the extension
-*/
-function getBaseUrl() {
-let baseUrl = '';
-
-// Try various possible path retrieval methods
-if (typeof import.meta !== 'undefined' && import.meta.url) {
-    baseUrl = new URL('.', import.meta.url).href;
-} else {
-    const currentScript = document.currentScript;
-    if (currentScript && currentScript.src) {
-        baseUrl = currentScript.src.substring(0, currentScript.src.lastIndexOf('/'));
-    } else {
-        // If above methods fail, use hardcoded path
-        baseUrl = `${window.location.origin}/scripts/extensions/third-party/${EXTENSION_ID}`;
     }
 }
 
-return baseUrl;
-}
-
 /**
- * Render extension settings panel - Refactored with tabbed interface
- * Create UI elements and set up event handling
+ * Render extension settings panel with tabbed interface.
+ * Relies on the host's delegated `.inline-drawer-toggle` handler for drawer open/close
+ * (no conflicting custom click handler).
  */
 function renderExtensionSettings() {
     const context = SillyTavern.getContext();
@@ -537,19 +598,15 @@ function renderExtensionSettings() {
         return;
     }
 
-    // Find existing settings drawer to avoid duplication
-    let existingDrawer = settingsContainer.querySelector(`#${settingsKey}-drawer`);
-    if (existingDrawer) {
-        return; // Don't recreate if exists
+    if (settingsContainer.querySelector(`#${settingsKey}-drawer`)) {
+        return;
     }
 
-    // Create settings drawer
     const inlineDrawer = document.createElement('div');
     inlineDrawer.id = `${settingsKey}-drawer`;
     inlineDrawer.classList.add('inline-drawer');
     settingsContainer.append(inlineDrawer);
 
-    // Create drawer title
     const inlineDrawerToggle = document.createElement('div');
     inlineDrawerToggle.classList.add('inline-drawer-toggle', 'inline-drawer-header');
 
@@ -561,20 +618,15 @@ function renderExtensionSettings() {
 
     inlineDrawerToggle.append(extensionNameElement, inlineDrawerIcon);
 
-    // Create settings content area
     const inlineDrawerContent = document.createElement('div');
     inlineDrawerContent.classList.add('inline-drawer-content');
 
-    // Add to drawer
     inlineDrawer.append(inlineDrawerToggle, inlineDrawerContent);
 
-    // Get settings
     const settings = getExtensionSettings(context);
 
-    // Add creator
     addThemeCreatorInfo(inlineDrawerContent);
 
-    // Create enable switch
     const enabledCheckboxLabel = document.createElement('label');
     enabledCheckboxLabel.classList.add('checkbox_label');
     enabledCheckboxLabel.htmlFor = `${settingsKey}-enabled`;
@@ -588,13 +640,6 @@ function renderExtensionSettings() {
         settings.enabled = enabledCheckbox.checked;
         toggleCss(settings.enabled);
 
-        // Update hint display when enable status changes
-        addThemeButtonsHint();
-
-        // Update custom chat styles when enabled status changes
-        updateCustomChatStyles();
-
-        // Re-initialize slash commands based on enabled status
         if (settings.enabled) {
             initializeSlashCommands();
         }
@@ -608,7 +653,6 @@ function renderExtensionSettings() {
     enabledCheckboxLabel.append(enabledCheckbox, enabledCheckboxText);
     inlineDrawerContent.append(enabledCheckboxLabel);
 
-    // Toggle using original avatar images instead of thumbnails
     const originalAvatarLabel = document.createElement('label');
     originalAvatarLabel.classList.add('checkbox_label');
     originalAvatarLabel.htmlFor = `${settingsKey}-use-original-avatars`;
@@ -621,7 +665,7 @@ function renderExtensionSettings() {
     originalAvatarCheckbox.addEventListener('change', () => {
         settings.useOriginalAvatarImages = originalAvatarCheckbox.checked;
         saveExtensionSettings(context);
-        window.updateAvatars?.();
+        avatarInjector.refresh();
     });
 
     const originalAvatarText = document.createElement('span');
@@ -630,109 +674,38 @@ function renderExtensionSettings() {
     originalAvatarLabel.append(originalAvatarCheckbox, originalAvatarText);
     inlineDrawerContent.append(originalAvatarLabel);
 
-    // Add spacer for visual spacing
     const spacer = document.createElement('div');
     spacer.style.height = '15px';
     inlineDrawerContent.append(spacer);
 
-    // Create preset manager
     createPresetManagerUI(inlineDrawerContent, settings);
 
-    // Add tips
     addThumbnailTip(inlineDrawerContent);
     addSlashCommandsTip(inlineDrawerContent);
 
-    // Add spacer for visual spacing
     const spacer2 = document.createElement('div');
     spacer2.style.height = '10px';
     inlineDrawerContent.append(spacer2);
 
-    // Create tabbed settings UI
     createTabbedSettingsUI(inlineDrawerContent, settings);
 
-    // Add version information
     addThemeVersionInfo(inlineDrawerContent);
-
-    // Initialize drawer toggle functionality
-    inlineDrawerToggle.addEventListener('click', function() {
-        this.classList.toggle('open');
-        inlineDrawerIcon.classList.toggle('down');
-        inlineDrawerIcon.classList.toggle('up');
-        inlineDrawerContent.classList.toggle('open');
-    });
 }
 
 /**
- * Update custom chat styles based on extension enabled status
- */
-function updateCustomChatStyles() {
-    // No-op: options are now permanent; nothing to add/remove on enable toggle
-}
-
-/**
- * Remove custom chat styles when theme is disabled
- */
-function removeCustomChatStyles() {
-    // Intentionally empty: we no longer remove options when the theme is disabled
-}
-
-/**
- * Create tabbed settings UI with state persistence - Updated tab name
- * @param {HTMLElement} container - Container to add tabbed settings
- * @param {Object} settings - Current settings object
- */
-
-/**
- * Populate tab content with sections and settings
- * Modified to support always-expanded first sections
- * @param {Array} tabs - Tab configuration objects
- * @param {HTMLElement} tabContents - Container for tab content
- * @param {Object} settings - Current settings object
- * @param {boolean} firstSectionAlwaysExpanded - Whether to keep first section expanded
- */
-
-/**
- * Enhanced populateTabContent without expand/collapse all buttons
- * @param {Array} tabs - Tab configuration objects
- * @param {HTMLElement} tabContents - Container for tab content
- * @param {Object} settings - Current settings object
- */
-
-/**
- * Save section expand/collapse state to localStorage
- * @param {string} category - Category ID
- * @param {boolean} isExpanded - Whether section is expanded
- */
-
-/**
-* Create preset manager UI
-* @param {HTMLElement} container - Container to add preset manager
-* @param {Object} settings - Current settings object
-*/
-/**
- * Add theme creator information to settings panel
- * @param {HTMLElement} [container] - Optional container, uses default settings container if not provided
+ * Add theme creator information to settings panel.
+ *
+ * @param {HTMLElement} container - Container to append creator info to.
  */
 function addThemeCreatorInfo(container) {
-    // Check if creator info already added
-    if (document.getElementById('moonlit-echoes-creator')) return;
+    if (!container || document.getElementById('moonlit-echoes-creator')) return;
 
-    // If no container passed, use default settings container
-    if (!container) {
-        container = document.querySelector('.settings-container');
-    }
-
-    // Check if container exists
-    if (!container) return;
-
-    // Create creator info container
     const creatorContainer = document.createElement('div');
     creatorContainer.classList.add('moonlit-echoes', 'flex-container', 'flexFlowColumn');
     creatorContainer.style.marginTop = '5px';
     creatorContainer.style.marginBottom = '15px';
     creatorContainer.style.textAlign = 'center';
 
-    // Set HTML content
     creatorContainer.innerHTML = `
         <small id="moonlit-echoes-creator">
             <span>Created with Heartfelt Passion by</span>
@@ -741,241 +714,145 @@ function addThemeCreatorInfo(container) {
         </small>
     `;
 
-    // Add to settings panel container
     container.appendChild(creatorContainer);
 }
 
-
 /**
-* Add theme version information to settings panel
-* @param {HTMLElement} container - Container to add version info
-*/
+ * Add theme version information to settings panel.
+ *
+ * @param {HTMLElement} container - Container to append version info to.
+ */
 function addThemeVersionInfo(container) {
-// Check if version info already added
-if (document.getElementById('moonlit-echoes-version')) return;
+    if (!container || document.getElementById('moonlit-echoes-version')) return;
 
-// Check if container exists
-if (!container) return;
+    const versionContainer = document.createElement('div');
+    versionContainer.id = 'moonlit-echoes-version-container';
+    versionContainer.classList.add('moonlit-echoes', 'flex-container', 'flexFlowColumn');
+    versionContainer.style.marginTop = '5px';
+    versionContainer.style.marginBottom = '15px';
+    versionContainer.style.textAlign = 'center';
 
-// Create version info container
-const versionContainer = document.createElement('div');
-versionContainer.classList.add('moonlit-echoes', 'flex-container', 'flexFlowColumn');
-versionContainer.style.marginTop = '5px';
-versionContainer.style.marginBottom = '15px';
-versionContainer.style.textAlign = 'center';
+    versionContainer.innerHTML = `
+        <small class="flex-container justifyCenter alignitemscenter">
+            <span data-i18n="Moonlit Echoes Theme Version">Moonlit Echoes Theme Version</span>
+            <a id="moonlit-echoes-version"
+                href="https://github.com/RivelleDays/SillyTavern-MoonlitEchoesTheme"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="margin-left: 5px;">${THEME_VERSION}</a>
+        </small>
+    `;
 
-// Set HTML content
-versionContainer.innerHTML = `
-    <small class="flex-container justifyCenter alignitemscenter">
-        <span data-i18n="Moonlit Echoes Theme Version">Moonlit Echoes Theme Version</span>
-        <a id="moonlit-echoes-version"
-            href="https://github.com/RivelleDays/SillyTavern-MoonlitEchoesTheme"
-            target="_blank"
-            rel="noopener noreferrer"
-            style="margin-left: 5px;">${THEME_VERSION}</a>
-    </small>
-`;
-
-// Add to provided container
-container.appendChild(versionContainer);
+    container.appendChild(versionContainer);
 }
 
 /**
- * Initialize chat appearance switcher - only when theme is enabled
- * Handle switching between different chat styles
+ * Wire `#chat_display` once mounted (including after TauriTavern unparks
+ * `#user-settings-block-content`). Never restores `#themes.value` from
+ * `localStorage.savedTheme`, and always injects options `3..7` before syncing.
  */
 function initChatDisplaySwitcher() {
-    const themeSelect = document.getElementById("themes");
-    const chatDisplaySelect = document.getElementById("chat_display");
-    if (!themeSelect || !chatDisplaySelect) return;
+    const chatDisplaySelect = document.getElementById('chat_display');
+    if (!chatDisplaySelect) return;
 
-    // Keep a session reference so slash commands keep working while the host
-    // (TauriTavern) has the settings drawer detached from the document.
     registerChatDisplaySelect(chatDisplaySelect);
+    ensureCustomChatStyleOptions(chatDisplaySelect, t);
 
-    // Add our custom options exactly once (regardless of theme enabled)
-    function addCustomStyleOptions() {
-        if (customChatStylesAdded) return;
-
-        const ensureOption = (value, label) => {
-            if (!chatDisplaySelect.querySelector(`option[value="${value}"]`)) {
-                const opt = document.createElement("option");
-                opt.value = value;
-                opt.text = label;
-                chatDisplaySelect.appendChild(opt);
-            }
-        };
-
-        // Ensure all custom styles exist
-        ensureOption("3", t`Echo`);
-        ensureOption("4", t`Whisper`);
-        ensureOption("5", t`Hush`);
-        ensureOption("6", t`Ripple`);
-        ensureOption("7", t`Tide`);
-
-        customChatStylesAdded = true;
-    }
-
-    // Apply the selected chat style by toggling body classes
-    function applyChatDisplayStyle() {
-        document.body.classList.remove(
-            "flatchat","bubblechat","documentstyle",
-            "echostyle","whisperstyle","hushstyle",
-            "ripplestyle","tidestyle"
-        );
-
-        switch (chatDisplaySelect.value) {
-            case "0": document.body.classList.add("flatchat"); break;
-            case "1": document.body.classList.add("bubblechat"); break;
-            case "2": document.body.classList.add("documentstyle"); break;
-            case "3": document.body.classList.add("echostyle"); break;
-            case "4": document.body.classList.add("whisperstyle"); break;
-            case "5": document.body.classList.add("hushstyle"); break;
-            case "6": document.body.classList.add("ripplestyle"); break;
-            case "7": document.body.classList.add("tidestyle"); break;
-        }
-
-        window.updateAvatars?.();
-    }
-
-    // Always add our options
-    addCustomStyleOptions();
-
-    // Restore saved selections
-    const savedTheme = localStorage.getItem("savedTheme");
-    const savedChatStyle = localStorage.getItem("savedChatStyle");
-    if (savedTheme) themeSelect.value = savedTheme;
-    if (savedChatStyle) chatDisplaySelect.value = savedChatStyle;
-
-    // Events
-    themeSelect.addEventListener("change", function() {
-        localStorage.setItem("savedTheme", themeSelect.value);
-        applyChatDisplayStyle();
-    });
-
-    chatDisplaySelect.addEventListener("change", function() {
-        localStorage.setItem("savedChatStyle", chatDisplaySelect.value);
-        applyChatDisplayStyle();
-    });
-
-    applyChatDisplayStyle();
-}
-
-
-/**
-* Apply single theme setting
-* @param {string} varId - CSS variable ID
-* @param {string} value - Setting value
-*/
-export function applyThemeSetting(varId, value) {
-    // Directly set CSS variable
-    document.documentElement.style.setProperty(`--${varId}`, value, 'important');
-
-    // Trigger custom event
-    document.dispatchEvent(new CustomEvent('themeSettingChanged', {
-        detail: { varId, value }
-    }));
-}
-// Inject raw CSS (unfiltered) into the page via a dedicated <style> tag
-function applyRawCustomCss(cssText) {
-    let rawStyle = document.getElementById('moonlit-raw-css');
-    if (!rawStyle) {
-        rawStyle = document.createElement('style');
-        rawStyle.id = 'moonlit-raw-css';
-        // DO NOT sanitize or filter; user explicitly wants full control
-        document.head.appendChild(rawStyle);
-    }
-    rawStyle.textContent = cssText || '';
-}
-// Re-apply when the setting changes (optional safety net)
-document.addEventListener('themeSettingChanged', (ev) => {
-    const { varId, value } = ev.detail || {};
-    if (varId === 'rawCustomCss') {
-        applyRawCustomCss(value);
-    }
-});
-
-/**
- * Convert RGBA to HEX - enhanced version
- * Support more formats and better error handling
- * @param {string} rgba - RGBA color string
- * @returns {string|null} HEX color string or null
- */
-
-
-/**
-* Dynamically add a new custom setting
-* Use this function to add new settings at runtime
-* @param {Object} settingConfig - Setting configuration object
-*/
-export function addCustomSetting(settingConfig) {
-    // Check setting validity
-    if (!settingConfig || !settingConfig.varId || !settingConfig.type) {
-        return;
-    }
-
-    // Check if already exists
-    const existing = themeCustomSettings.find(s => s.varId === settingConfig.varId);
-    if (existing) {
-        return;
-    }
-
-    // Add to setting configuration
-    themeCustomSettings.push(settingConfig);
-
-    // Get settings and add default value
-    const context = SillyTavern.getContext();
+    const context = SillyTavern?.getContext?.();
     const settings = getExtensionSettings(context);
+    const canonicalStyle = resolveCanonicalChatStyle(context);
 
-    // If settings don't have this item, add default value
-    if (settings[settingConfig.varId] === undefined) {
-        settings[settingConfig.varId] = settingConfig.default;
+    if (chatDisplaySelect.value !== canonicalStyle) {
+        chatDisplaySelect.value = canonicalStyle;
     }
 
-    // Save settings
+    if (!chatDisplaySelect[CHAT_DISPLAY_BOUND_KEY]) {
+        chatDisplaySelect[CHAT_DISPLAY_BOUND_KEY] = true;
+        chatDisplaySelect.addEventListener('change', () => {
+            const currentContext = SillyTavern?.getContext?.();
+            const currentSettings = getExtensionSettings(currentContext);
+            if (!currentSettings?.enabled) {
+                clearMoonlitChatStyleClasses();
+                return;
+            }
+            applyChatStyle(chatDisplaySelect.value, {
+                persist: true,
+                syncSelect: false,
+                contextOverride: currentContext,
+            });
+        });
+    }
+
+    if (settings?.enabled && !isBodyChatStyleSynced(canonicalStyle)) {
+        applyChatStyle(canonicalStyle, {
+            persist: false,
+            syncSelect: false,
+            contextOverride: context,
+        });
+    }
+}
+
+/**
+ * Dynamically add a new custom setting at runtime and mount it into the
+ * tabbed settings UI without wiping the drawer.
+ *
+ * @param {Object} settingConfig - Setting configuration object.
+ */
+export function addCustomSetting(settingConfig) {
+    if (!registerCustomSetting(settingConfig)) {
+        return;
+    }
+
+    const context = SillyTavern?.getContext?.();
+    const settings = getExtensionSettings(context);
+    if (!settings) {
+        return;
+    }
+
+    const defaultVal = settingConfig.default !== undefined
+        ? settingConfig.default
+        : settingConfig.defaultValue;
+
+    if (settings[settingConfig.varId] === undefined) {
+        settings[settingConfig.varId] = defaultVal;
+    }
+
     saveExtensionSettings(context);
 
-    // Re-render settings panel
-    const settingsContainer = document.querySelector(`#${settingsKey}-drawer .inline-drawer-content`);
-    if (settingsContainer) {
-        // Clear existing settings (keep enable switch)
-        const enabledCheckbox = settingsContainer.querySelector(`#${settingsKey}-enabled`).parentElement;
-        const separator = settingsContainer.querySelector('hr');
+    if (settings.enabled) {
+        applyThemeSetting(settingConfig.varId, settings[settingConfig.varId], context);
+    }
 
-        // Clear child elements
-        while (settingsContainer.lastChild) {
-            settingsContainer.removeChild(settingsContainer.lastChild);
+    const drawerContent =
+        document.querySelector(`#${settingsKey}-drawer .inline-drawer-content`) ||
+        document.querySelector('#moonlit_echoes_content_container .inline-drawer-content');
+    if (!drawerContent) {
+        return;
+    }
+
+    const category = settingConfig.category || 'general';
+    const existingSectionContent = drawerContent.querySelector(`#moonlit-section-${CSS.escape(category)} .moonlit-section-content`);
+    if (existingSectionContent) {
+        const settingItem = document.createElement('div');
+        settingItem.classList.add('theme-setting-item');
+        createSettingItem(settingItem, settingConfig, settings);
+        existingSectionContent.appendChild(settingItem);
+        return;
+    }
+
+    // Re-render only the tabbed container if a new section is needed
+    const existingTabs = drawerContent.querySelector('.moonlit-tabs');
+    if (existingTabs) {
+        const versionFooter = drawerContent.querySelector('#moonlit-echoes-version-container');
+        existingTabs.remove();
+        createTabbedSettingsUI(drawerContent, settings);
+        if (versionFooter && versionFooter.parentElement === drawerContent) {
+            drawerContent.appendChild(versionFooter);
         }
-
-        // Re-add enable switch
-        settingsContainer.appendChild(enabledCheckbox);
-        settingsContainer.appendChild(separator);
-
-        // Recreate settings
-        createCustomSettingsUI(settingsContainer, settings);
     }
 }
-
-configureSettingsFactory({
-    applyThemeSetting,
-    applyRawCustomCss,
-});
 
 export { addModernCompactStyles };
-
-function runStartupDomReadyTasks() {
-    try {
-        addModernCompactStyles();
-    } catch (error) {
-        console.error('Moonlit Echoes failed to add compact styles', error);
-    }
-
-    try {
-        syncMoonlitPresetsWithThemeList();
-    } catch (error) {
-        console.error('Moonlit Echoes failed to sync presets after DOM ready', error);
-    }
-}
 
 function initializeThemeColorOnDemand() {
     applyAllThemeSettings();
@@ -986,9 +863,8 @@ function setupPublicMoonlitApi() {
     window.initializeThemeColorOnDemand = initializeThemeColorOnDemand;
 
     window.MoonlitEchoesTheme = {
-        init: function() {
+        init() {
             applyAllThemeSettings();
-            initializeThemeColorOnDemand();
             syncMoonlitPresetsWithThemeList();
         },
 
@@ -996,72 +872,82 @@ function setupPublicMoonlitApi() {
 
         applySetting: applyThemeSetting,
 
-        getSettings: function() {
+        getSettings() {
             return getExtensionSettings();
         },
 
-        getSettingsConfig: function() {
-            return [...themeCustomSettings];
+        getSettingsConfig() {
+            return [...getThemeCustomSettings()];
         },
 
         presets: {
-            getAll: function() {
-                const context = SillyTavern.getContext();
+            getAll() {
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
                 return settings?.presets || {};
             },
 
-            getActive: function() {
-                const context = SillyTavern.getContext();
+            getActive() {
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
+                if (!settings) {
+                    return { name: DEFAULT_PRESET_NAME, settings: {} };
+                }
+                const activeName = settings.activePreset || DEFAULT_PRESET_NAME;
+                const presets = settings.presets || {};
+                const activeSettings = Object.prototype.hasOwnProperty.call(presets, activeName)
+                    ? presets[activeName]
+                    : {};
                 return {
-                    name: settings.activePreset,
-                    settings: settings.presets[settings.activePreset] || {}
+                    name: activeName,
+                    settings: activeSettings,
                 };
             },
 
-            create: function(name, settingsObj) {
-                const context = SillyTavern.getContext();
+            create(name, settingsObj) {
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
 
-                if (!name || typeof name !== 'string') {
+                if (!settings?.presets || !name || typeof name !== 'string' || !name.trim() || FORBIDDEN_PRESET_KEYS.has(name)) {
                     return false;
                 }
 
-                settings.presets[name] = settingsObj || {};
+                settings.presets[name] = settingsObj && typeof settingsObj === 'object' ? { ...settingsObj } : {};
                 saveExtensionSettings(context);
                 syncMoonlitPresetsWithThemeList();
 
                 return true;
             },
 
-            load: function(name) {
-                return loadPreset(name);
+            load(name, options) {
+                return loadPreset(name, options);
             },
 
-            update: function(name, settingsObj) {
-                const context = SillyTavern.getContext();
+            update(name, settingsObj) {
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
 
-                if (!settings.presets[name]) {
+                if (!settings?.presets || !name || FORBIDDEN_PRESET_KEYS.has(name) || !Object.prototype.hasOwnProperty.call(settings.presets, name)) {
                     return false;
                 }
 
-                settings.presets[name] = settingsObj || settings.presets[name];
+                settings.presets[name] = settingsObj && typeof settingsObj === 'object'
+                    ? { ...settingsObj }
+                    : settings.presets[name];
                 saveExtensionSettings(context);
 
                 return true;
             },
 
-            delete: function(name) {
-                const context = SillyTavern.getContext();
+            delete(name) {
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
 
-                if (name === 'Default') {
+                if (!settings?.presets || !name || name === DEFAULT_PRESET_NAME || FORBIDDEN_PRESET_KEYS.has(name)) {
                     return false;
                 }
 
-                if (!settings.presets[name]) {
+                if (!Object.prototype.hasOwnProperty.call(settings.presets, name)) {
                     return false;
                 }
 
@@ -1069,23 +955,27 @@ function setupPublicMoonlitApi() {
                     return false;
                 }
 
+                delete settings.presets[name];
+
                 if (settings.activePreset === name) {
-                    settings.activePreset = 'Default';
-                    applyPresetToSettings('Default');
+                    const fallbackPreset = Object.prototype.hasOwnProperty.call(settings.presets, DEFAULT_PRESET_NAME)
+                        ? DEFAULT_PRESET_NAME
+                        : Object.keys(settings.presets)[0];
+                    settings.activePreset = fallbackPreset;
+                    applyPresetToSettings(fallbackPreset);
                 }
 
-                delete settings.presets[name];
                 saveExtensionSettings(context);
                 syncMoonlitPresetsWithThemeList();
 
                 return true;
             },
 
-            export: function(name) {
-                const context = SillyTavern.getContext();
+            export(name) {
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
 
-                if (!settings.presets[name]) {
+                if (!settings?.presets || !name || !Object.prototype.hasOwnProperty.call(settings.presets, name)) {
                     return null;
                 }
 
@@ -1093,31 +983,41 @@ function setupPublicMoonlitApi() {
                     moonlitEchoesPreset: true,
                     presetVersion: THEME_VERSION,
                     presetName: name,
-                    settings: settings.presets[name]
+                    settings: settings.presets[name],
                 };
             },
 
-            import: function(jsonData) {
-                if (!jsonData || !jsonData.moonlitEchoesPreset || !jsonData.presetName || !jsonData.settings) {
+            import(jsonData) {
+                if (!jsonData || !jsonData.moonlitEchoesPreset || !jsonData.presetName || !jsonData.settings || typeof jsonData.settings !== 'object') {
                     return false;
                 }
 
-                const context = SillyTavern.getContext();
+                const context = SillyTavern?.getContext?.();
                 const settings = getExtensionSettings(context);
-                const presetName = jsonData.presetName;
+                const presetName = String(jsonData.presetName).trim();
 
-                settings.presets[presetName] = jsonData.settings;
+                if (!settings?.presets || !presetName || FORBIDDEN_PRESET_KEYS.has(presetName)) {
+                    return false;
+                }
+
+                const sanitized = {};
+                for (const def of getThemeCustomSettings()) {
+                    if (def?.varId && !FORBIDDEN_PRESET_KEYS.has(def.varId) && Object.prototype.hasOwnProperty.call(jsonData.settings, def.varId)) {
+                        sanitized[def.varId] = jsonData.settings[def.varId];
+                    }
+                }
+
+                settings.presets[presetName] = sanitized;
                 saveExtensionSettings(context);
                 syncMoonlitPresetsWithThemeList();
 
                 return true;
-            }
-        }
+            },
+        },
     };
 
-    window.formSheldHeightController = initFormSheldHeightMonitor();
+    window.formSheldHeightController = formSheldHeightController;
 }
 
 setupPublicMoonlitApi();
 initExtension({ initExtensionUI, toggleCss });
-registerDomReadyHandler(runStartupDomReadyTasks);

@@ -4,8 +4,7 @@ import { registerDomReadyHandler } from './lifecycle-hooks.js';
 
 /**
  * Initialize the Moonlit Echoes extension context and schedule UI setup.
- * Handles settings bootstrapping, CSS toggling, and defers UI initialization
- * until the DOM is ready.
+ * Only persists settings if bootstrapping or migration actually mutated them.
  *
  * @param {{ initExtensionUI: Function, toggleCss: Function }} dependencies - Startup dependencies provided by index.js.
  */
@@ -13,20 +12,28 @@ export function initExtension({ initExtensionUI, toggleCss }) {
     const context = SillyTavern.getContext();
 
     let extensionSettings = getExtensionSettings(context);
+    let mutated = false;
+
     if (!extensionSettings) {
         context.extensionSettings[settingsKey] = structuredClone(defaultSettings);
         extensionSettings = getExtensionSettings(context);
+        mutated = true;
     }
 
-    ensureSettingsStructure(extensionSettings);
+    if (ensureSettingsStructure(extensionSettings)) {
+        mutated = true;
+    }
 
     for (const key of Object.keys(defaultSettings)) {
         if (key !== 'presets' && key !== 'activePreset' && extensionSettings[key] === undefined) {
             extensionSettings[key] = defaultSettings[key];
+            mutated = true;
         }
     }
 
-    saveExtensionSettings(context);
+    if (mutated) {
+        saveExtensionSettings(context);
+    }
 
     toggleCss(extensionSettings.enabled);
 
